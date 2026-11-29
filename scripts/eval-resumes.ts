@@ -2,7 +2,7 @@
  * Measures the LLM resume extraction against the hand-written answer keys in
  * fixtures/resumes/labels/ (generated from scripts/resume-fixtures-data.ts).
  *
- *   npm run eval:resumes                # real Claude calls (needs ANTHROPIC_API_KEY), one per resume
+ *   npm run eval:resumes                # real model calls, one per resume (ANTHROPIC_API_KEY or GROQ_API_KEY)
  *   npm run eval:resumes -- --record    # same, and save the answers to fixtures/resume-llm-responses.json
  *   npm run eval:resumes -- --replay    # score the saved answers, no API calls
  *
@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import "dotenv/config";
+import { extractorFromEnv } from "../src/adapters/llm-provider.js";
 import { readResumeText } from "../src/adapters/resume.js";
 import { canon } from "../src/adapters/resume-grounding.js";
 import {
@@ -111,7 +112,7 @@ async function main() {
   const saved: SavedResponses = replay
     ? (JSON.parse(readFileSync(RESPONSES_PATH, "utf8")) as SavedResponses)
     : { note: "", responses: {} };
-  const extractor = replay ? undefined : createClaudeExtractor();
+  const extractor = replay ? undefined : (extractorFromEnv()?.extractor ?? createClaudeExtractor());
 
   const totals = Object.fromEntries(
     FIELDS.map((field) => [field, { matched: 0, predicted: 0, expected: 0 }]),

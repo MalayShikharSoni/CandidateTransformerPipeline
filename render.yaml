@@ -17,7 +17,10 @@ services:
     healthCheckPath: /api/health
     envVars:
       # Secrets: entered in the dashboard, never committed.
+      # One LLM key: Claude, or Groq (free tier). Leave the other empty.
       - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
         sync: false
       - key: ACCESS_CODE
         sync: false

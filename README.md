@@ -44,13 +44,16 @@ resumes, copied to `web/public/samples/`).
 
 | Env var | Effect |
 |---|---|
-| `ANTHROPIC_API_KEY` | Enables the LLM toggle. Without it, resumes are read with regex only and the UI says so. |
+| `ANTHROPIC_API_KEY` | Enables the LLM toggle with Claude. Without an LLM key, resumes are read with regex only and the UI says so. |
+| `GROQ_API_KEY` | Enables the LLM toggle with Groq instead (free tier, no card). Used when no Anthropic key is set. |
+| `LLM_PROVIDER` | `anthropic` or `groq`: picks one when both keys are set. |
+| `GROQ_MODEL` | Groq model (default `openai/gpt-oss-120b`; it must support strict JSON-schema output). |
 | `GITHUB_TOKEN` / `GH_TOKEN` | 5,000 GitHub requests/hour instead of 60. |
 | `PORT` | Server port for `npm start` (`--port` overrides it). |
 | `CACHE_DIR` | Where GitHub ETags and LLM answers are cached (default `.cache`). |
-| `ACCESS_CODE` | When set, real Claude runs need this code (sent by the workbench as the `x-access-code` header). |
+| `ACCESS_CODE` | When set, real LLM runs need this code (sent by the workbench as the `x-access-code` header). |
 | `LLM_DEMO=1` | LLM runs without real access replay the saved answers for the sample batch (same as `--replay`; `REPLAY_LLM=1` still works). |
-| `LLM_DAILY_CAP` | Real Claude calls per UTC day (default 200); after that runs fall back to regex/demo with a note. |
+| `LLM_DAILY_CAP` | Real LLM calls per UTC day (default 200); after that runs fall back to regex/demo with a note. |
 | `LLM_MAX_RESUMES` | Most resumes one real LLM run may send (default 10). |
 | `RATE_LIMIT_PER_HOUR` | Runs per client IP per hour (default 0 = unlimited). |
 | `TRUSTED_PROXY_HOPS` | `X-Forwarded-For` hops added by your own proxy (Render: 1); 0 uses the socket address. |
@@ -78,23 +81,24 @@ Blueprint): one Docker web service built from `Dockerfile.web`, health-checked
 on `/api/health`, redeployed from `main` only after CI passes.
 
 1. In Render: **New → Blueprint**, connect GitHub, pick this repo.
-2. When asked, enter the secrets: `ANTHROPIC_API_KEY`, `ACCESS_CODE` (any
-   phrase you'll share with people allowed to run Claude) and optionally
+2. When asked, enter the secrets: an LLM key (`ANTHROPIC_API_KEY`, or
+   `GROQ_API_KEY` for the free Groq tier; leave the other empty), `ACCESS_CODE`
+   (any phrase you'll share with people allowed to run the LLM) and optionally
    `GITHUB_TOKEN` (a token with no scopes). They never go in git.
 3. The first build takes a few minutes; the app is then at
    `https://canonverge.onrender.com` (or the name Render gives it).
 
 **Who can do what on the public site:** everyone can run batches (regex
 extraction) and the LLM *demo*, which replays saved answers for the sample
-batch. Real Claude extraction needs the access code. Every IP gets 20 runs an
-hour (wrong-code attempts count too), Claude gets at most 200 calls a day and
+batch. Real LLM extraction needs the access code. Every IP gets 20 runs an
+hour (wrong-code attempts count too), the LLM gets at most 200 calls a day and
 10 resumes per run.
 
 **Caveats:**
 - The `free` plan sleeps after ~15 idle minutes; the next visit takes ~30–60 s
   to wake it. Change `plan` in `render.yaml` to keep it awake.
 - The disk is ephemeral: the GitHub and LLM caches reset on each deploy or
-  restart (a re-run after that calls Claude again).
+  restart (a re-run after that calls the LLM again).
 - Rate limits and the daily cap live in memory, which is right for one
   instance; running several instances would need a shared store.
 
@@ -123,11 +127,16 @@ GITHUB_TOKEN=your_token_here
 
 A token with no special scopes is sufficient — only public profile reads are needed.
 
-**For `--llm` (optional)**, add an Anthropic API key to the same `.env`:
+**For `--llm` (optional)**, add one LLM key to the same `.env`:
 
 ```
-ANTHROPIC_API_KEY=your_key_here
+ANTHROPIC_API_KEY=your_key_here   # Claude (paid, per token)
+GROQ_API_KEY=your_key_here        # or Groq: free tier, no card (console.groq.com/keys)
 ```
+
+Both go through the same prompt, schema, grounding check and cache. With both
+set, Claude is used unless `LLM_PROVIDER=groq`. Groq's free tier allows about
+8,000 tokens a minute, so a batch of resumes pauses on rate limits and retries.
 
 ---
 
@@ -156,7 +165,7 @@ npx tsx src/cli.ts --csv fixtures/recruiter.csv --format ndjson --log-format jso
 # Without --llm, resumes add emails, phones and profile links (regex only).
 npx tsx src/cli.ts --csv fixtures/recruiter-with-resumes.csv
 
-# With --llm, Claude also reads jobs, degrees, headline and skills.
+# With --llm, Claude (or Groq) also reads jobs, degrees, headline and skills.
 # Sends resume text to the Anthropic API; answers are cached in .cache/llm/.
 npx tsx src/cli.ts --csv fixtures/recruiter-with-resumes.csv --llm --as-of 2026-11
 
@@ -177,7 +186,7 @@ candidate-transformer --csv fixtures/recruiter.csv
 ```bash
 docker build -t candidate-transformer .
 docker run --rm -e GITHUB_TOKEN -v "$PWD:/data" candidate-transformer --csv fixtures/recruiter.csv
-# add -e ANTHROPIC_API_KEY and --llm to read resumes with Claude
+# add -e ANTHROPIC_API_KEY (or -e GROQ_API_KEY) and --llm to read resumes with an LLM
 ```
 
 **Arguments:**
@@ -186,7 +195,7 @@ docker run --rm -e GITHUB_TOKEN -v "$PWD:/data" candidate-transformer --csv fixt
 |---|---|---|
 | `--csv <path>` | Yes | Path to recruiter CSV |
 | `--github <username>` | No | GitHub username — applied to all rows. If omitted, each row uses its `github_username` column value |
-| `--llm` | No | Read jobs, degrees, headline and skills from resumes with Claude (needs `ANTHROPIC_API_KEY`). Without it, resumes give regex facts only |
+| `--llm` | No | Read jobs, degrees, headline and skills from resumes with Claude or Groq (needs `ANTHROPIC_API_KEY` or `GROQ_API_KEY`). Without it, resumes give regex facts only |
 | `--as-of <YYYY-MM>` | No | Month that ongoing jobs run to for `years_experience` (default: current month). Fix it for reproducible output |
 | `--config <path>` | No | Custom ProjectionConfig JSON. Defaults to full canonical schema |
 | `--output <path>` | No | Write output to a file instead of stdout |
@@ -277,6 +286,7 @@ resume LLM through an injected extractor that replays
 | `tests/resume-adapter.test.ts` | PDF/DOCX/TXT/MD text extraction, regex facts (dates that look like phones are ignored), unreadable files, LLM cache hits and misses |
 | `tests/resume-grounding.test.ts` | The grounding check: invented jobs, skills and headlines dropped; reworded titles and missing dates blanked; whole-word and nearby matching |
 | `tests/resume-llm.test.ts` | The Claude call with a stubbed client: request shape, refusal, cut-off and schema-mismatch answers, API errors turned into warnings |
+| `tests/resume-groq.test.ts` | The Groq call with a stubbed fetch: same prompt as strict JSON schema, 429 wait-and-retry, failures turned into reasons; picking the provider from the environment |
 | `tests/resume-pipeline.test.ts` | Resumes end to end: CSV job merged with resume dates, education, `years_experience`, provenance, cached re-runs giving identical output, every LLM call failing |
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and pull request, on
@@ -319,8 +329,8 @@ pipeline (see **ingest** below).
 
 ```bash
 npm run eval:resumes -- --replay   # score the saved answers, no API calls
-npm run eval:resumes               # call Claude once per resume (needs ANTHROPIC_API_KEY)
-npm run eval:resumes -- --record   # same, and save the answers for the tests to replay
+npm run eval:resumes               # call the model once per resume (ANTHROPIC_API_KEY or GROQ_API_KEY)
+npm run eval:resumes -- --record   # same, and save the answers for the tests and demo to replay
 ```
 
 Scores what survives the grounding check against the answer keys, per field:
@@ -466,7 +476,7 @@ shortened to three of the seven:
 **An LLM in exactly one place: reading resume layout.** Everything with an exact
 rule (CSV columns, GitHub fields, emails, phones, URLs, dates, matching,
 confidence) stays rule-based. Jobs and degrees in a resume depend on layout, where
-rules break down, so `--llm` has Claude read them. Its answers are cached by
+rules break down, so `--llm` has Claude (or Groq, on its free tier) read them. Its answers are cached by
 content hash, so re-runs are byte-identical, and every value must appear in the
 resume word for word (the grounding check) before it becomes a fact. LLM facts
 have the lowest confidence and never outrank the CSV. See the design doc.

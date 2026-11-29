@@ -125,7 +125,7 @@ describe("Workbench", () => {
   }
 
   it("offers the demo without a code and sends a typed access code as a header, never in the form", async () => {
-    health = { ok: true, llmAvailable: true, llmAccess: "code", llmDemo: true, githubToken: false };
+    health = { ok: true, llmAvailable: true, llmProvider: "Claude", llmAccess: "code", llmDemo: true, githubToken: false };
     renderBench();
     await loadCsv();
     const toggle = screen.getByRole<HTMLButtonElement>("button", { name: "LLM extraction" });

@@ -110,6 +110,8 @@ export function Workbench() {
   const result: RunResult | null = run?.result ?? null;
   const llmAccess = health?.llmAccess ?? "off";
   const llmDemo = health?.llmDemo ?? false;
+  const provider = health?.llmProvider ?? null;
+  const providerApi = provider === "Groq" ? "the Groq API" : provider === "Claude" ? "the Anthropic API" : "the model provider";
   const llmUsable = llmAccess !== "off" || llmDemo;
   // Real Claude runs: open servers, or a code was typed (the server checks it).
   const realLlm = llmAccess === "open" || (llmAccess === "code" && accessCode.trim() !== "");
@@ -361,7 +363,7 @@ export function Workbench() {
               </button>
             </div>
             {!llmUsable && (
-              <p className="note mono">Not set up on this server (no ANTHROPIC_API_KEY). Resumes are read with regex only.</p>
+              <p className="note mono">Not set up on this server (no ANTHROPIC_API_KEY or GROQ_API_KEY). Resumes are read with regex only.</p>
             )}
             {llm && llmAccess === "code" && (
               <label className="field-col">
@@ -371,7 +373,7 @@ export function Workbench() {
                   className="mono"
                   autoComplete="off"
                   value={accessCode}
-                  placeholder="for real extraction with Claude"
+                  placeholder={`for real extraction with ${provider ?? "the LLM"}`}
                   onChange={(event) => setAccessCode(event.target.value)}
                 />
               </label>
@@ -384,7 +386,7 @@ export function Workbench() {
             )}
             {llm && realLlm && (
               <p className="note note-warn mono">
-                Sends resume text to the Anthropic API. Answers are cached, so a re-run costs nothing and gives the same output.
+                Sends resume text to {providerApi}. Answers are cached, so a re-run costs nothing and gives the same output.
               </p>
             )}
             <label className="field-row mono">

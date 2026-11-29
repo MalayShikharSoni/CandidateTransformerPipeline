@@ -15,8 +15,8 @@ import { executeRun, LIMITS, parseRunInput, type LlmPlan, type RunDeps, type Run
 
 export interface AppDeps extends Omit<RunDeps, "extractor"> {
   /** Which credentials the server has. Only presence is ever reported. */
-  env: { anthropicKey: boolean; githubToken: boolean };
-  /** The real model (Claude). Open to every run unless accessCode is set. */
+  env: { llmKey: boolean; llmProvider?: string; githubToken: boolean };
+  /** The real model (Claude or Groq). Open to every run unless accessCode is set. */
   extractor?: ResumeExtractor;
   /** Replays saved answers for the sample batch; used for LLM runs without the code. */
   demoExtractor?: ResumeExtractor;
@@ -75,7 +75,8 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/health", (c) =>
     c.json({
       ok: true,
-      llmAvailable: deps.env.anthropicKey && deps.extractor !== undefined,
+      llmAvailable: deps.env.llmKey && deps.extractor !== undefined,
+      llmProvider: deps.env.llmKey && deps.extractor !== undefined ? (deps.env.llmProvider ?? null) : null,
       llmAccess,
       llmDemo: deps.demoExtractor !== undefined,
       githubToken: deps.env.githubToken,
@@ -139,7 +140,7 @@ export function createApp(deps: AppDeps): Hono {
         } else {
           plan = {
             mode: "none",
-            notes: ["LLM extraction is not set up on this server (no ANTHROPIC_API_KEY); resumes are read with regex only."],
+            notes: ["LLM extraction is not set up on this server (no ANTHROPIC_API_KEY or GROQ_API_KEY); resumes are read with regex only."],
           };
         }
       }

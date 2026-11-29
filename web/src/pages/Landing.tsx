@@ -245,7 +245,7 @@ export function Landing() {
             ]}
             glyph={"  ┌─────────────┐\n  │ ███████     │\n  │ ═══════════ │\n  │ ════════    │  .pdf\n  │ ══════════  │  .docx\n  │ ═════       │  .txt\n  └─────────────┘"}
           >
-            Regex reads emails, phones and profile links. With the LLM on, Claude reads jobs, degrees, headline and
+            Regex reads emails, phones and profile links. With the LLM on, a model reads jobs, degrees, headline and
             skills — each one checked against the resume text.
           </SourceCard>
         </div>
@@ -288,7 +288,7 @@ export function Landing() {
               <span className="thin">The rules decide.</span>
             </h2>
             <p className="section-lede">
-              Jobs and degrees depend on a resume’s layout, so Claude reads them. Nothing it returns is trusted until
+              Jobs and degrees depend on a resume’s layout, so a model reads them. Nothing it returns is trusted until
               plain string matching confirms it.
             </p>
             <ol className="rules">
@@ -403,13 +403,13 @@ export function Landing() {
             <div>
               <span className="footer-head">BUILT WITH</span>
               <span>Node.js · TypeScript · Zod</span>
-              <span>libphonenumber · Claude</span>
+              <span>libphonenumber · Claude or Groq</span>
             </div>
             <div>
               <span className="footer-head">YOUR DATA</span>
               <span>Uploads deleted after each run</span>
               <span>Results stay in this browser tab</span>
-              <span>LLM runs send resume text to Anthropic</span>
+              <span>LLM runs send resume text to the model provider</span>
             </div>
             <Barcode hex={EXAMPLE_ID} />
           </div>

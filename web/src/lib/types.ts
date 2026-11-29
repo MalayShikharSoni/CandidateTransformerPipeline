@@ -109,7 +109,9 @@ export type RunEvent =
 export interface Health {
   ok: boolean;
   llmAvailable: boolean;
-  /** Real Claude runs: open to all, behind an access code, or not set up. */
+  /** The real model behind LLM runs ("Claude" or "Groq"), or null when there is none. */
+  llmProvider?: string | null;
+  /** Real LLM runs: open to all, behind an access code, or not set up. */
   llmAccess: "open" | "code" | "off";
   /** LLM runs without real access replay saved answers for the sample batch. */
   llmDemo: boolean;

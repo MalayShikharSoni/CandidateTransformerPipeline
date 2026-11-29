@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "web/dist/", "coverage/", "node_modules/", ".cache/"] },
+  { ignores: ["dist/", "web/dist/", "coverage/", "node_modules/", ".cache/", "private/"] },
   js.configs.recommended,
   // Type-aware rules, e.g. no-floating-promises catches a forgotten await.
   ...tseslint.configs.recommendedTypeChecked,

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { FileResponseCache } from "./adapters/github-cache.js";
 import { resolveToken } from "./adapters/github.js";
 import { FileLlmCache } from "./adapters/llm-cache.js";
+import { extractorFromEnv } from "./adapters/llm-provider.js";
 import { createClaudeExtractor } from "./adapters/resume-llm.js";
 import { createLogger, type LogFormat, type Logger } from "./log.js";
 import { runPipeline, type OutputRecord } from "./pipeline.js";
@@ -47,7 +48,8 @@ Options:
 
 Exit codes: 0 ok, 1 setup error, 2 --strict and a source failed.
 Set GITHUB_TOKEN (or GH_TOKEN) in the environment or .env for 5,000 GitHub requests/hour.
-Set ANTHROPIC_API_KEY in the environment or .env to use --llm.`;
+Set ANTHROPIC_API_KEY (Claude) or GROQ_API_KEY (Groq, free tier) in the
+environment or .env to use --llm; LLM_PROVIDER=anthropic|groq picks one when both are set.`;
 
 type OutputFormat = "json" | "ndjson";
 
@@ -179,9 +181,18 @@ async function run(args: CliArgs, log: Logger): Promise<number> {
   }
 
   const config = await loadConfig(args.configPath);
-  // Credentials (ANTHROPIC_API_KEY or an `ant auth login` profile) are looked
-  // up on the first call; a missing key shows up as a warning per resume.
-  const extractResume = args.llm ? createClaudeExtractor() : undefined;
+  // With no key in the environment, fall back to Claude: an `ant auth login`
+  // profile may still work, and a missing key shows up as a warning per resume.
+  let extractResume;
+  if (args.llm) {
+    let choice;
+    try {
+      choice = extractorFromEnv();
+    } catch (error) {
+      throw new SetupError(error instanceof Error ? error.message : String(error));
+    }
+    extractResume = choice?.extractor ?? createClaudeExtractor();
+  }
   const started = performance.now();
 
   const result = await runPipeline({

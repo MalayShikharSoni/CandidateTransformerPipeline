@@ -46,11 +46,11 @@ async function readSse(response: Response): Promise<Sse[]> {
     });
 }
 
-const noKeys = { anthropicKey: false, githubToken: false };
+const noKeys = { llmKey: false, githubToken: false };
 
 describe("GET /api/health", () => {
   it("reports which features are available, never the keys themselves", async () => {
-    const app = createApp({ env: { anthropicKey: true, githubToken: false }, extractor: await replayExtractor() });
+    const app = createApp({ env: { llmKey: true, githubToken: false }, extractor: await replayExtractor() });
     const body = (await (await app.request("/api/health")).json()) as Record<string, unknown>;
     expect(body).toMatchObject({ ok: true, llmAvailable: true, githubToken: false });
     expect(JSON.stringify(body)).not.toMatch(/sk-|key=/i);
@@ -66,7 +66,7 @@ describe("GET /api/health", () => {
 describe("POST /api/runs", () => {
   it("streams every stage, then the records, for a full run with the LLM", async () => {
     const app = createApp({
-      env: { anthropicKey: true, githubToken: false },
+      env: { llmKey: true, githubToken: false },
       extractor: await replayExtractor(),
       llmCache: new MemoryLlmCache(),
     });

@@ -11,8 +11,8 @@ import { serveApp } from "../src/server/static.js";
 // The public-deployment guards: access code, rate and cost limits, headers.
 
 const RESUMES = ["ananya-iyer.pdf", "daniel-okafor.pdf", "sofia-marin.docx", "kenji-watanabe.txt"];
-const noKeys = { anthropicKey: false, githubToken: false };
-const withKey = { anthropicKey: true, githubToken: false };
+const noKeys = { llmKey: false, githubToken: false };
+const withKey = { llmKey: true, githubToken: false };
 
 function runForm(options: unknown, resumes = RESUMES): FormData {
   const form = new FormData();

@@ -8,7 +8,7 @@ import { serve } from "@hono/node-server";
 import { FileResponseCache } from "../adapters/github-cache.js";
 import { resolveToken } from "../adapters/github.js";
 import { FileLlmCache } from "../adapters/llm-cache.js";
-import { createClaudeExtractor } from "../adapters/resume-llm.js";
+import { extractorFromEnv } from "../adapters/llm-provider.js";
 import { createReplayExtractor } from "../adapters/resume-replay.js";
 import { createApp } from "./app.js";
 import { serveApp } from "./static.js";
@@ -33,19 +33,20 @@ const number = (value: string | undefined, fallback: number) => {
   return value !== undefined && value.trim() !== "" && Number.isFinite(parsed) ? parsed : fallback;
 };
 
-const anthropicKey = (env.ANTHROPIC_API_KEY ?? "").trim() !== "";
+const llm = extractorFromEnv(env);
+const llmKey = llm !== undefined;
 const demo = env.LLM_DEMO === "1" || env.REPLAY_LLM === "1" || args.replay === true;
 const accessCode = (env.ACCESS_CODE ?? "").trim() || undefined;
 // The container user can't write to /app, so production caches go to /tmp.
 const cacheDir = env.CACHE_DIR ?? (production ? join(tmpdir(), "canonverge-cache") : ".cache");
 
-if (anthropicKey && !accessCode && production) {
-  console.warn("ANTHROPIC_API_KEY is set without ACCESS_CODE: anyone can trigger paid LLM runs (up to LLM_DAILY_CAP).");
+if (llmKey && !accessCode && production) {
+  console.warn(`An LLM key (${llm.label}) is set without ACCESS_CODE: anyone can trigger LLM runs (up to LLM_DAILY_CAP).`);
 }
 
 const app = createApp({
-  env: { anthropicKey, githubToken: resolveToken() !== undefined },
-  extractor: anthropicKey ? createClaudeExtractor() : undefined,
+  env: { llmKey, llmProvider: llm?.label, githubToken: resolveToken() !== undefined },
+  extractor: llm?.extractor,
   demoExtractor: demo
     ? await createReplayExtractor("fixtures/resume-llm-responses.json", "fixtures/resumes")
     : undefined,
@@ -70,7 +71,7 @@ if (existsSync(webDist)) {
 const port = Number(typeof args.port === "string" ? args.port : (env.PORT ?? 8787));
 const server = serve({ fetch: app.fetch, port }, (info) => {
   console.log(
-    `CanonVerge listening on http://localhost:${info.port} (LLM: ${anthropicKey ? (accessCode ? "access code" : "open") : "off"}${demo ? ", demo on" : ""})`,
+    `CanonVerge listening on http://localhost:${info.port} (LLM: ${llm ? `${llm.label}, ${accessCode ? "access code" : "open"}` : "off"}${demo ? ", demo on" : ""})`,
   );
 });
 
