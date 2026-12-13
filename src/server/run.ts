@@ -21,6 +21,8 @@ export const LIMITS = {
   csvBytes: 5 * 1024 * 1024,
   resumeBytes: 10 * 1024 * 1024,
   resumes: 25,
+  /** People added in the workbench's roster ("+ Add person", resume-only rows). */
+  extraRows: 500,
 } as const;
 
 const RESUME_EXTENSIONS = new Set([".pdf", ".docx", ".txt", ".md"]);
@@ -41,10 +43,34 @@ const RunOptions = z.object({
     .optional(),
   githubUser: z.string().trim().min(1).max(39).optional(),
   config: ProjectionConfig.optional(),
+  /** Roster edits to CSV rows: a GitHub username or resume, checked against the row's name. */
+  rowEdits: z
+    .array(
+      z.object({
+        row: z.number().int().min(0),
+        name: z.string().max(300),
+        github_username: z.string().trim().max(39).optional(),
+        resume_path: z.string().trim().max(255).optional(),
+      }),
+    )
+    .max(10_000)
+    .optional(),
+  /** People added outside the CSV. */
+  extraRows: z
+    .array(
+      z.object({
+        name: z.string().trim().max(300).optional(),
+        github_username: z.string().trim().max(39).optional(),
+        resume_path: z.string().trim().max(255).optional(),
+      }),
+    )
+    .max(LIMITS.extraRows)
+    .optional(),
 });
 
 export interface RunInput {
-  csv: File;
+  /** Optional when the roster adds at least one person. */
+  csv?: File;
   resumes: File[];
   options: z.infer<typeof RunOptions>;
 }
@@ -102,10 +128,7 @@ export function safeName(name: string): string {
 
 export function parseRunInput(body: FormBody): { ok: true; input: RunInput } | { ok: false; error: string } {
   const [csv] = files(body.csv);
-  if (csv === undefined) {
-    return { ok: false, error: "Add a recruiter CSV (field 'csv')." };
-  }
-  if (csv.size > LIMITS.csvBytes) {
+  if (csv !== undefined && csv.size > LIMITS.csvBytes) {
     return { ok: false, error: "The CSV is larger than 5 MB." };
   }
 
@@ -135,6 +158,23 @@ export function parseRunInput(body: FormBody): { ok: true; input: RunInput } | {
     return { ok: false, error: z.prettifyError(options.error) };
   }
 
+  const people = (options.data.extraRows ?? []).filter(
+    (row) => (row.name ?? "") !== "" || (row.github_username ?? "") !== "" || (row.resume_path ?? "") !== "",
+  );
+  if (csv === undefined && people.length === 0) {
+    return { ok: false, error: "Add a recruiter CSV or at least one person (field 'csv', or a resume)." };
+  }
+
+  // A roster row may only link a resume that was uploaded with this run.
+  const uploadedNames = new Set(resumes.map((resume) => safeName(resume.name)));
+  const linked = [...(options.data.rowEdits ?? []), ...(options.data.extraRows ?? [])]
+    .map((row) => row.resume_path ?? "")
+    .filter((path) => path !== "");
+  const unknown = linked.find((path) => !uploadedNames.has(safeName(path)));
+  if (unknown !== undefined) {
+    return { ok: false, error: `"${unknown}" is linked to a person but was not uploaded.` };
+  }
+
   return { ok: true, input: { csv, resumes, options: options.data } };
 }
 
@@ -161,8 +201,11 @@ export async function executeRun(
   };
 
   try {
-    const csvPath = join(dir, "input.csv");
-    await writeFile(csvPath, Buffer.from(await input.csv.arrayBuffer()));
+    let csvPath: string | undefined;
+    if (input.csv !== undefined) {
+      csvPath = join(dir, "input.csv");
+      await writeFile(csvPath, Buffer.from(await input.csv.arrayBuffer()));
+    }
 
     const uploaded = new Map<string, string>();
     if (input.resumes.length > 0) {
@@ -179,7 +222,10 @@ export async function executeRun(
       event: "log",
       data: {
         level: "info",
-        text: `read ${input.csv.name} and ${input.resumes.length} resume file(s)`,
+        text:
+          input.csv === undefined
+            ? `no CSV: ${String(input.options.extraRows?.length ?? 0)} people and ${String(input.resumes.length)} resume file(s)`
+            : `read ${input.csv.name} and ${String(input.resumes.length)} resume file(s)`,
       },
     });
     for (const note of plan.notes) {
@@ -187,6 +233,8 @@ export async function executeRun(
     }
 
     const config = input.options.config ?? DEFAULT_CONFIG;
+    /** Upload names some row asked for; any other upload was not read. */
+    const requested = new Set<string>();
     const result = await runPipeline({
       csvPath,
       config,
@@ -197,8 +245,13 @@ export async function executeRun(
       llmCache: deps.llmCache,
       asOf: input.options.asOf,
       includeFieldConfidence: true,
-      // Match the CSV's resume_path to an uploaded file by name only.
-      resolveResumePath: (shownAs) => uploaded.get(safeName(shownAs)),
+      rowEdits: input.options.rowEdits,
+      extraRows: input.options.extraRows,
+      // Match a row's resume_path to an uploaded file by name only.
+      resolveResumePath: (shownAs) => {
+        requested.add(safeName(shownAs));
+        return uploaded.get(safeName(shownAs));
+      },
       onEvent: (event) => {
         if (event.type === "stage") {
           enqueue({ event: "stage", data: { stage: event.stage, status: event.status } });
@@ -216,6 +269,14 @@ export async function executeRun(
     if (!result.ok) {
       enqueue({ event: "error", data: { error: scrub(result.error) } });
     } else {
+      const unlinked: SourceWarning[] = input.resumes
+        .map((resume) => resume.name)
+        .filter((name) => !requested.has(safeName(name)))
+        .map((name) => ({ source: "resume", subject: name, message: "not linked to any row; not read." }));
+      for (const warning of unlinked) {
+        enqueue({ event: "warning", data: warning });
+      }
+      result.warnings.push(...unlinked);
       enqueue({
         event: "result",
         data: {
@@ -230,7 +291,7 @@ export async function executeRun(
         },
       });
       summary.status = "ok";
-      summary.rows = result.stats.csvRows;
+      summary.rows = result.stats.csvRows + (input.options.extraRows?.length ?? 0);
       summary.candidates = result.stats.candidates;
     }
   } catch (error) {

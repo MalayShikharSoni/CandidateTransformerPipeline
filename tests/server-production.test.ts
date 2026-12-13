@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ResumeExtractor } from "../src/adapters/resume-llm.js";
 import { createReplayExtractor } from "../src/adapters/resume-replay.js";
+import { offlineGitHub } from "./helpers.js";
 import { createApp } from "../src/server/app.js";
 import { accessCodeMatches, clientIp, DailyBudget, RateLimiter } from "../src/server/limits.js";
 import { serveApp } from "../src/server/static.js";
@@ -57,7 +58,7 @@ function fakeClaude() {
     model: "fake-claude",
     async extract(text) {
       calls.push(text);
-      return { ok: true, model: "fake-claude", output: { headline: null, skills: [], experience: [], education: [] } };
+      return { ok: true, model: "fake-claude", output: { full_name: null, location: null, headline: null, skills: [], experience: [], education: [] } };
     },
   };
   return { extractor, calls };
@@ -70,7 +71,7 @@ function demo() {
 describe("LLM access code", () => {
   async function codeApp() {
     const claude = fakeClaude();
-    const app = createApp({ env: withKey, extractor: claude.extractor, demoExtractor: await demo(), accessCode: "open sesame" });
+    const app = createApp({ fetch: offlineGitHub, env: withKey, extractor: claude.extractor, demoExtractor: await demo(), accessCode: "open sesame" });
     return { app, claude };
   }
 
@@ -133,7 +134,7 @@ describe("LLM access code", () => {
 describe("cost and abuse limits", () => {
   it("rate-limits runs per client IP, trusting only our proxy's hop", async () => {
     let clock = Date.parse("2026-11-25T10:00:00Z");
-    const app = createApp({ env: noKeys, runsPerHour: 2, trustedProxyHops: 1, now: () => clock });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys, runsPerHour: 2, trustedProxyHops: 1, now: () => clock });
     const run = (forwardedFor: string) =>
       app.request("/api/runs", { method: "POST", body: runForm({}, []), headers: { "x-forwarded-for": forwardedFor } });
 
@@ -152,7 +153,7 @@ describe("cost and abuse limits", () => {
 
   it("falls back to the demo once the daily LLM allowance is used, and resets at midnight UTC", async () => {
     let clock = Date.parse("2026-11-25T23:00:00Z");
-    const app = createApp({
+    const app = createApp({ fetch: offlineGitHub,
       env: withKey,
       extractor: fakeClaude().extractor,
       demoExtractor: await demo(),
@@ -171,7 +172,7 @@ describe("cost and abuse limits", () => {
   });
 
   it("caps how many resumes one real LLM run may send", async () => {
-    const app = createApp({ env: withKey, extractor: fakeClaude().extractor, llmMaxResumes: 3 });
+    const app = createApp({ fetch: offlineGitHub, env: withKey, extractor: fakeClaude().extractor, llmMaxResumes: 3 });
     const response = await app.request("/api/runs", { method: "POST", body: runForm({ llm: true }) });
     expect(response.status).toBe(400);
     expect(((await response.json()) as { error: string }).error).toBe("LLM runs take at most 3 resumes at a time.");
@@ -179,7 +180,7 @@ describe("cost and abuse limits", () => {
 
   it("logs one line per run with counts only", async () => {
     const lines: Array<Record<string, unknown>> = [];
-    const app = createApp({ env: noKeys, log: (line) => lines.push(line) });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys, log: (line) => lines.push(line) });
     await (await app.request("/api/runs", { method: "POST", body: runForm({}) })).text();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ event: "run", status: "ok", rows: 5, resumes: 4, candidates: 5, llm: "none" });
@@ -202,7 +203,7 @@ describe("cost and abuse limits", () => {
 
 describe("headers", () => {
   it("sends a strict content security policy and anti-sniffing headers", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const response = await app.request("/api/health");
     const csp = response.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'self'");
@@ -215,7 +216,7 @@ describe("headers", () => {
     mkdirSync(join(dir, "assets"));
     writeFileSync(join(dir, "index.html"), '<!doctype html><div id="root"></div>');
     writeFileSync(join(dir, "assets", "index-abc123.js"), "console.log(1)");
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     serveApp(app, dir);
 
     const asset = await app.request("/assets/index-abc123.js");

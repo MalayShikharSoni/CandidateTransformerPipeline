@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryLlmCache } from "../src/adapters/llm-cache.js";
 import type { ResumeExtractor } from "../src/adapters/resume-llm.js";
 import { createReplayExtractor } from "../src/adapters/resume-replay.js";
+import { offlineGitHub } from "./helpers.js";
 import { createApp } from "../src/server/app.js";
 import { LIMITS, parseRunInput, safeName } from "../src/server/run.js";
 
@@ -50,14 +51,14 @@ const noKeys = { llmKey: false, githubToken: false };
 
 describe("GET /api/health", () => {
   it("reports which features are available, never the keys themselves", async () => {
-    const app = createApp({ env: { llmKey: true, githubToken: false }, extractor: await replayExtractor() });
+    const app = createApp({ fetch: offlineGitHub, env: { llmKey: true, githubToken: false }, extractor: await replayExtractor() });
     const body = (await (await app.request("/api/health")).json()) as Record<string, unknown>;
     expect(body).toMatchObject({ ok: true, llmAvailable: true, githubToken: false });
     expect(JSON.stringify(body)).not.toMatch(/sk-|key=/i);
   });
 
   it("says the LLM is unavailable without credentials", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const body = (await (await app.request("/api/health")).json()) as { llmAvailable: boolean };
     expect(body.llmAvailable).toBe(false);
   });
@@ -65,7 +66,7 @@ describe("GET /api/health", () => {
 
 describe("POST /api/runs", () => {
   it("streams every stage, then the records, for a full run with the LLM", async () => {
-    const app = createApp({
+    const app = createApp({ fetch: offlineGitHub,
       env: { llmKey: true, githubToken: false },
       extractor: await replayExtractor(),
       llmCache: new MemoryLlmCache(),
@@ -108,7 +109,7 @@ describe("POST /api/runs", () => {
   });
 
   it("runs regex-only with a note when the LLM is asked for but not set up", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const events = await readSse(
       await app.request("/api/runs", { method: "POST", body: runForm({ llm: true, asOf: "2026-11" }) }),
     );
@@ -120,7 +121,7 @@ describe("POST /api/runs", () => {
 
   it("uses a custom ProjectionConfig and reports it", async () => {
     const config = JSON.parse(readFileSync("fixtures/custom-config.json", "utf8")) as unknown;
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const events = await readSse(
       await app.request("/api/runs", { method: "POST", body: runForm({ config }, []) }),
     );
@@ -133,7 +134,7 @@ describe("POST /api/runs", () => {
   });
 
   it("rejects a bad request before streaming", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const noCsv = new FormData();
     noCsv.append("options", "{}");
     expect((await app.request("/api/runs", { method: "POST", body: noCsv })).status).toBe(400);
@@ -149,8 +150,57 @@ describe("POST /api/runs", () => {
     expect(badConfig.status).toBe(400);
   });
 
+  it("runs with resumes and no CSV: one candidate per person row", async () => {
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
+    const form = new FormData();
+    for (const name of ["kenji-watanabe.txt", "ananya-iyer.pdf"]) form.append("resumes", file(`fixtures/resumes/${name}`));
+    form.append(
+      "options",
+      JSON.stringify({ extraRows: [{ resume_path: "kenji-watanabe.txt" }, { resume_path: "ananya-iyer.pdf" }] }),
+    );
+    const events = await readSse(await app.request("/api/runs", { method: "POST", body: form }));
+    const result = events.find((e) => e.event === "result")?.data as { stats: { candidates: number; csvRows: number } };
+    expect(result.stats).toMatchObject({ candidates: 2, csvRows: 0 });
+  });
+
+  it("applies a People-table edit and warns about an upload no row links", async () => {
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
+    const response = await app.request("/api/runs", {
+      method: "POST",
+      body: runForm(
+        { rowEdits: [{ row: 0, name: "Ananya Iyer", resume_path: "" }] },
+        ["ananya-iyer.pdf", "kenji-watanabe.txt"],
+      ),
+    });
+    const events = await readSse(response);
+    const warnings = events.filter((e) => e.event === "warning").map((e) => e.data as { subject: string; message: string });
+    // Ananya's resume was unlinked by the edit, so it is reported, not read.
+    expect(warnings).toContainEqual({ source: "resume", subject: "ananya-iyer.pdf", message: "not linked to any row; not read." });
+    expect(warnings.map((w) => w.subject)).not.toContain("kenji-watanabe.txt");
+  });
+
+  it("refuses an edit for the wrong person, and a link to a file that wasn't uploaded", async () => {
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
+    const wrong = await readSse(
+      await app.request("/api/runs", {
+        method: "POST",
+        body: runForm({ rowEdits: [{ row: 0, name: "Someone Else", github_username: "x" }] }, []),
+      }),
+    );
+    expect(wrong.find((e) => e.event === "error")?.data).toEqual({
+      error: 'the CSV changed: row 1 is "Ananya Iyer", not "Someone Else".',
+    });
+
+    const missing = await app.request("/api/runs", {
+      method: "POST",
+      body: runForm({ extraRows: [{ name: "Bo", resume_path: "bo.pdf" }] }, []),
+    });
+    expect(missing.status).toBe(400);
+    expect(((await missing.json()) as { error: string }).error).toContain('"bo.pdf" is linked to a person but was not uploaded');
+  });
+
   it("rejects an upload over the size limit with 413", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     const response = await app.request("/api/runs", {
       method: "POST",
       body: "x".repeat(LIMITS.bodyBytes + 1),
@@ -160,7 +210,7 @@ describe("POST /api/runs", () => {
   });
 
   it("returns a 404 for unknown API paths", async () => {
-    const app = createApp({ env: noKeys });
+    const app = createApp({ fetch: offlineGitHub, env: noKeys });
     expect((await app.request("/api/nope")).status).toBe(404);
   });
 });

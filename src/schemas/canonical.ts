@@ -63,10 +63,10 @@ export const CanonicalCandidate = z.object({
     other: z.array(z.string()),
   }),
   headline: z.string().nullable(),
-  years_experience: z.number().nullable(), // always null for CSV+GitHub — see README
+  years_experience: z.number().nullable(), // only from resume jobs read with --llm; null otherwise
   skills: z.array(Skill),
   experience: z.array(ExperienceEntry),
-  education: z.array(EducationEntry), // always empty for CSV+GitHub — see README
+  education: z.array(EducationEntry), // only from resumes read with --llm; empty otherwise
   provenance: z.array(ProvenanceEntry),
   overall_confidence: z.number().min(0).max(1),
 });

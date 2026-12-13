@@ -1,4 +1,5 @@
 KENJI WATANABE
+Tokyo, Japan
 Site Reliability Engineer
 kenji.w@example.com
 +91 98765 43104

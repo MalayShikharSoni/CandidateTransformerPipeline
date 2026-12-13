@@ -42,6 +42,24 @@ npm start            # one Node process: pages + API on PORT (default 8787)
 The workbench has a **load sample batch** link (the fixture CSV and four
 resumes, copied to `web/public/samples/`).
 
+**People table.** After you add a CSV or resumes, the workbench lists every
+person in the run, one row each: name · GitHub username · resume. **One row is
+one candidate**, and everything a row links is merged into that candidate.
+
+- **With a CSV:** one row per CSV row, prefilled from `github_username` and
+  `resume_path`. The name stays read-only; the username and resume can be changed.
+- **+ add person:** adds someone who isn't in the CSV, with an editable name,
+  username and resume.
+- **No CSV:** each uploaded resume becomes a row. Its name comes from the
+  resume, so this needs the LLM.
+- **Resumes no row links** are flagged `NOT LINKED`, and the run warns about
+  them instead of silently skipping them.
+- Ten rows per page.
+
+On run, the browser sends only the changed rows (`rowEdits`, each with the row's
+name, which the server checks against the CSV) and the added people
+(`extraRows`). The CSV file itself is uploaded unchanged.
+
 | Env var | Effect |
 |---|---|
 | `ANTHROPIC_API_KEY` | Enables the LLM toggle with Claude. Without an LLM key, resumes are read with regex only and the UI says so. |
@@ -60,13 +78,14 @@ resumes, copied to `web/public/samples/`).
 
 **What the server keeps:** nothing. Each run's uploads go to a fresh temp
 folder that is deleted when the run ends; results stream back to the browser
-and live in that tab (sessionStorage). A CSV's `resume_path` is matched to
+and live in that tab (sessionStorage). A row's resume is matched to
 uploaded files **by file name only**, so it can never point the server at
 other files. Limits: CSV ≤ 5 MB, ≤ 25 resumes of ≤ 10 MB, 50 MB per request.
 `/api/health` reports only *whether* keys are set, never their values.
 
-**API:** `GET /api/health`; `POST /api/runs` (multipart: `csv`, `resumes`,
-`options` JSON with `llm`, `asOf`, `githubUser`, `config`) answers with a
+**API:** `GET /api/health`; `POST /api/runs` (multipart: `csv` (optional when
+`extraRows` adds someone), `resumes`, `options` JSON with `llm`, `asOf`,
+`config`, `rowEdits`, `extraRows`, and `githubUser` for CLI parity) answers with a
 `text/event-stream` of `stage`, `source`, `warning`, `log` events and a final
 `result` (records, stats, warnings, per-field confidences) or `error`.
 
@@ -165,9 +184,13 @@ npx tsx src/cli.ts --csv fixtures/recruiter.csv --format ndjson --log-format jso
 # Without --llm, resumes add emails, phones and profile links (regex only).
 npx tsx src/cli.ts --csv fixtures/recruiter-with-resumes.csv
 
-# With --llm, Claude (or Groq) also reads jobs, degrees, headline and skills.
-# Sends resume text to the Anthropic API; answers are cached in .cache/llm/.
+# With --llm, Claude (or Groq) also reads name, location, headline, skills, jobs
+# and degrees. Sends resume text to the model provider; answers are cached in .cache/llm/.
 npx tsx src/cli.ts --csv fixtures/recruiter-with-resumes.csv --llm --as-of 2026-11
+
+# No CSV: each --resume is one person (paths relative to where you run it).
+# Their name comes from the resume, so add --llm.
+npx tsx src/cli.ts --resume fixtures/resumes/kenji-watanabe.txt --resume fixtures/resumes/ananya-iyer.pdf --llm
 
 # All options
 npx tsx src/cli.ts --help
@@ -193,9 +216,10 @@ docker run --rm -e GITHUB_TOKEN -v "$PWD:/data" candidate-transformer --csv fixt
 
 | Flag | Required | Description |
 |---|---|---|
-| `--csv <path>` | Yes | Path to recruiter CSV |
-| `--github <username>` | No | GitHub username — applied to all rows. If omitted, each row uses its `github_username` column value |
-| `--llm` | No | Read jobs, degrees, headline and skills from resumes with Claude or Groq (needs `ANTHROPIC_API_KEY` or `GROQ_API_KEY`). Without it, resumes give regex facts only |
+| `--csv <path>` | Unless `--resume` | Path to recruiter CSV |
+| `--resume <path>` | No | Adds one person from a resume file (repeatable). Works without `--csv` |
+| `--github <username>` | No | GitHub username applied to **every** row, replacing each row's `github_username`. Meant for one-person runs; with more than one row the CLI prints a note |
+| `--llm` | No | Read name, location, headline, skills, jobs and degrees from resumes with Claude or Groq (needs `ANTHROPIC_API_KEY` or `GROQ_API_KEY`). Without it, resumes give regex facts only |
 | `--as-of <YYYY-MM>` | No | Month that ongoing jobs run to for `years_experience` (default: current month). Fix it for reproducible output |
 | `--config <path>` | No | Custom ProjectionConfig JSON. Defaults to full canonical schema |
 | `--output <path>` | No | Write output to a file instead of stdout |
@@ -337,9 +361,13 @@ Scores what survives the grounding check against the answer keys, per field:
 precision (extracted items that are right) and recall (real items found), plus
 the number of values grounding dropped.
 
+Fields scored: `full_name`, `location`, `headline`, `skills`, `experience`,
+`education`. About half the fixture resumes state a location; the rest state
+none, so a model that guesses one loses precision.
+
 `fixtures/resume-llm-responses.json` currently holds **hand-written stand-ins**,
-not real model answers: the answer keys plus three planted mistakes that the
-grounding check removes. Replaying them proves the scoring and grounding work;
+not real model answers: the answer keys plus four planted mistakes that the
+grounding check removes (one is a location the resume never states). Replaying them proves the scoring and grounding work;
 it says nothing about the model. Run with `--record` to replace them with real
 answers and get real numbers.
 
@@ -399,15 +427,26 @@ the same code.
   named the profile, the pair always merges, because the recruiter already linked
   them. A different display name becomes a recorded conflict, not a second
   person. If the username came from `--github` (applied to every row), the pair
-  merges only when name and email don't contradict the CSV row. Facts are
+  merges only when name and email don't contradict the CSV row. A row with a
+  resume but no username uses the GitHub link written in that resume, trusted
+  like the CSV column because the candidate wrote it. Facts are
   then grouped by match key (`email` priority, `name+company` fallback), taken
-  from the CSV facts when present. `candidate_id = sha256(matchKey)`, so a
+  from the CSV facts when they identify the person, otherwise from what the
+  row's sources brought (so a resume-only row is keyed by its resume's email). `candidate_id = sha256(matchKey)`, so a
   merged-in GitHub email never changes a candidate's id. Precedence: structured (CSV) before unstructured
   (GitHub), but only if the CSV value is non-null *and* passed normalization. A
   malformed CSV phone never beats a valid GitHub-derived one. Conflicts are recorded
   in provenance (`method: "precedence_override_conflict"`), never silently dropped.
+
+  | Single values (name, headline, location, phone, …) | Lists (skills, jobs, degrees, emails) |
+  |---|---|
+  | CSV › resume regex › GitHub › resume LLM. The first source with a valid value wins. | Every source combined, ordered the same way; LLM-only items come last. |
+
+  So an LLM value fills a single-value field **only when no other source has
+  one**, and is marked `llm_extracted` in provenance.
 - **confidence** — per-field score independent of which value won: CSV base `0.9`,
-  GitHub base `0.6`, `+0.1` if sources agree, `×0.5` if normalization failed.
+  resume regex `0.8`, GitHub base `0.6`, resume LLM `0.5`, `+0.1` if another
+  source agrees (a resume's regex and LLM values are one source), `×0.5` if normalization failed.
   Clamped `[0,1]`. Each skill is scored on its own with the same rule, so it
   carries its own `confidence` and `sources[]`. `overall_confidence` is the
   average across populated fields.
@@ -479,7 +518,10 @@ confidence) stays rule-based. Jobs and degrees in a resume depend on layout, whe
 rules break down, so `--llm` has Claude (or Groq, on its free tier) read them. Its answers are cached by
 content hash, so re-runs are byte-identical, and every value must appear in the
 resume word for word (the grounding check) before it becomes a fact. LLM facts
-have the lowest confidence and never outrank the CSV. See the design doc.
+have the lowest confidence and never outrank any other source: for a single
+value (name, location, headline) the LLM is the last resort. Emails, phones and
+links stay regex-only: exact, free, and the email is what ties records together.
+See the design doc.
 
 **Normalization must pass for a source to win merge.** A present-but-malformed
 value (e.g. `"123"` as a phone number) never beats a valid value from a
@@ -503,6 +545,14 @@ email doesn't split the person into two records. The CSV value wins and the
 disagreement is recorded as `precedence_override_conflict`. The stricter
 name/email check applies only to `--github`, which links one profile to every
 row without anyone confirming the match.
+
+**One row is one person.** Rows come from the CSV, from the workbench's People
+table ("+ add person", or one per resume with no CSV), or from `--resume`. A row
+links that person's name, GitHub username and resume, and merging stays row-based,
+so linking never depends on guessing who is who. This replaced a single "GitHub
+username" field that applied one profile to every row of a batch. In batches, that
+field either attached the profile to whichever row didn't contradict it, or added
+the profile as an extra candidate of its own.
 
 **Projection and canonical model are fully decoupled.** The canonical record is
 built once. Any number of output shapes can be produced from it by passing

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import "dotenv/config";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { FileResponseCache } from "./adapters/github-cache.js";
@@ -22,17 +22,21 @@ const DEFAULT_CACHE_DIR = ".cache";
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const HELP = `Usage: candidate-transformer --csv <path> [options]
+       candidate-transformer --resume <file> [--resume <file> ...] [options]
 
 Merge a recruiter CSV with GitHub profiles and resumes into one canonical JSON
-profile per candidate.
+profile per candidate. Each CSV row is one person; so is each --resume file.
 
 Options:
-  --csv <path>          Recruiter CSV (required)
+  --csv <path>          Recruiter CSV (needed unless --resume is given)
+  --resume <path>       Add one person from a resume file (repeatable). With
+                        --llm their name comes from the resume; a GitHub link
+                        in it is followed when the row has no username.
   --github <username>   Use this GitHub username for every row
                         (default: each row's github_username column)
-  --llm                 Also read jobs, degrees, headline and skills from the
-                        resumes named in the resume_path column, using Claude.
-                        Sends resume text to the Anthropic API. Without it,
+  --llm                 Also read name, location, headline, skills, jobs and
+                        degrees from resumes with an LLM (Claude or Groq).
+                        Sends resume text to the model provider. Without it,
                         resumes give only emails, phones and profile links.
   --as-of <YYYY-MM>     Month that ongoing jobs run to for years_experience
                         (default: the current month)
@@ -56,6 +60,7 @@ type OutputFormat = "json" | "ndjson";
 interface CliArgs {
   help: boolean;
   csvPath?: string;
+  resumes: string[];
   githubUser?: string;
   configPath?: string;
   outputPath?: string;
@@ -88,6 +93,7 @@ function parseCliArgs(argv: string[]): CliArgs {
       allowPositionals: false,
       options: {
         csv: { type: "string" },
+        resume: { type: "string", multiple: true },
         github: { type: "string" },
         config: { type: "string" },
         output: { type: "string" },
@@ -114,6 +120,7 @@ function parseCliArgs(argv: string[]): CliArgs {
   return {
     help: values.help,
     csvPath: values.csv,
+    resumes: values.resume ?? [],
     githubUser: values.github,
     configPath: values.config,
     outputPath: values.output,
@@ -176,8 +183,8 @@ async function writeOutput(text: string, outputPath?: string): Promise<void> {
 }
 
 async function run(args: CliArgs, log: Logger): Promise<number> {
-  if (args.csvPath === undefined) {
-    throw new SetupError("--csv is required. Run with --help to see the options.");
+  if (args.csvPath === undefined && args.resumes.length === 0) {
+    throw new SetupError("give --csv or at least one --resume. Run with --help to see the options.");
   }
 
   const config = await loadConfig(args.configPath);
@@ -197,6 +204,13 @@ async function run(args: CliArgs, log: Logger): Promise<number> {
 
   const result = await runPipeline({
     csvPath: args.csvPath,
+    extraRows: args.resumes.map((path) => ({ resume_path: path })),
+    // --resume paths are read from where the user is; resume_path values in the
+    // CSV stay relative to the CSV's folder.
+    resolveResumePath: (shownAs) =>
+      args.resumes.includes(shownAs) || args.csvPath === undefined || isAbsolute(shownAs)
+        ? resolvePath(shownAs)
+        : resolvePath(dirname(args.csvPath), shownAs),
     config,
     githubUser: args.githubUser,
     cache:
@@ -216,7 +230,14 @@ async function run(args: CliArgs, log: Logger): Promise<number> {
   }
   if (result.stats.resumes > 0 && !args.llm) {
     log.note(
-      "resumes were read for emails, phones and links only. Add --llm to also read jobs, degrees, headline and skills (sends resume text to the Anthropic API).",
+      args.resumes.length > 0
+        ? "resumes were read for emails, phones and links only, so --resume candidates have no name. Add --llm to also read name, location, headline, skills, jobs and degrees."
+        : "resumes were read for emails, phones and links only. Add --llm to also read name, location, headline, skills, jobs and degrees (sends resume text to the model provider).",
+    );
+  }
+  if (args.githubUser !== undefined && result.stats.csvRows + args.resumes.length > 1) {
+    log.note(
+      `--github applies "${args.githubUser}" to every row, replacing each row's own github_username. It joins a row only when nothing contradicts it; otherwise it becomes a candidate of its own.`,
     );
   }
   for (const warning of result.warnings) {

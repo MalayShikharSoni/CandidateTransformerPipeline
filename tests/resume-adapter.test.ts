@@ -11,6 +11,8 @@ import {
 } from "../src/adapters/resume-llm.js";
 
 const ANSWER: ResumeExtraction = {
+  full_name: null,
+  location: null,
   headline: "Site Reliability Engineer",
   skills: ["Linux"],
   experience: [{ company: "Adventure Works", title: "Site Reliability Engineer", start: "2019", end: "2024" }],

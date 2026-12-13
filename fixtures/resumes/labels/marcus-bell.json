@@ -1,5 +1,7 @@
 {
   "file": "marcus-bell.txt",
+  "full_name": "Marcus Bell",
+  "location": null,
   "headline": "Mobile Developer",
   "skills": [
     "Swift",

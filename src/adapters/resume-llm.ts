@@ -7,18 +7,21 @@ import { ResumeText } from "./resume-grounding.js";
 
 /**
  * The one place in the pipeline that calls an LLM. It reads the parts of a
- * resume whose position depends on layout (jobs, degrees, headline, skills),
- * which regular expressions can't parse reliably. Its output never reaches the
- * record directly: every value goes through the grounding check
- * (resume-grounding.ts) and then the same normalize -> merge -> confidence
- * stages as any other fact, at a lower base confidence.
+ * resume whose position depends on layout (name, location, headline, skills,
+ * jobs, degrees), which regular expressions can't parse reliably. Its output
+ * never reaches the record directly: every value goes through the grounding
+ * check (resume-grounding.ts) and then the same normalize -> merge -> confidence
+ * stages as any other fact, at the lowest base confidence. In merge, an LLM value
+ * for a single-value field is used only when no other source has one.
  */
 
 export const RESUME_MODEL = "claude-opus-5-5";
 /** Bump when the prompt or schema changes, so cached answers are not reused. */
-export const PROMPT_VERSION = "resume-v1";
+export const PROMPT_VERSION = "resume-v2";
 
 export const ResumeExtraction = z.object({
+  full_name: z.string().nullable(),
+  location: z.string().nullable(),
   headline: z.string().nullable(),
   skills: z.array(z.string()),
   experience: z.array(
@@ -61,6 +64,8 @@ Rules:
 - Your output is checked against the resume text, and any value that does not appear in it word for word is discarded.
 
 Fields:
+- full_name: the candidate's own name, as written at the top of the resume.
+- location: where the candidate lives or is based, as written (for example "Bengaluru, India" or "Remote"), if the resume states it. Not an employer's or a school's location.
 - headline: the candidate's own one-line professional title or summary near the top of the resume, if there is one.
 - skills: each skill named in a skills section, or plainly listed as a skill, one string per skill.
 - experience: one item per job. company, title (job title), start and end exactly as written, for example "Jan 2021", "03/2019", "2018" or "Present".
@@ -161,13 +166,20 @@ export function groundExtraction(
     return null;
   };
 
-  if (output.headline !== null) {
-    if (resume.contains(output.headline)) {
-      add("headline", output.headline, "headline");
+  // Single values: kept only if the resume contains them word for word.
+  const single = (field: string, value: string | null, method: string) => {
+    if (value === null) {
+      return;
+    }
+    if (resume.contains(value)) {
+      add(field, value, method);
     } else {
       droppedValues++;
     }
-  }
+  };
+  single("full_name", output.full_name, "full_name");
+  single("location.raw", output.location, "location");
+  single("headline", output.headline, "headline");
 
   for (const skill of output.skills) {
     if (resume.contains(skill)) {

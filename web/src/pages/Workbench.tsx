@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Roster, csvResume, linkedUploads, MISSING, type AddedPerson, type CsvEdit } from "../components/Roster";
 import { startRun } from "../lib/api";
 import { coverage, currentMonth, isCandidate, meter, sourceLetters } from "../lib/candidate";
 import { previewCsv, REQUIRED_COLUMNS, uploadKey, type CsvPreview } from "../lib/csvPreview";
@@ -89,7 +90,10 @@ export function Workbench() {
   const [resumes, setResumes] = useState<File[]>([]);
   const [llm, setLlm] = useState(false);
   const [asOf, setAsOf] = useState(currentMonth());
-  const [githubUser, setGithubUser] = useState("");
+  // The People table: edits to CSV rows (by row index) and people added outside the CSV.
+  const [edits, setEdits] = useState<Record<number, CsvEdit>>({});
+  const [added, setAdded] = useState<AddedPerson[]>([]);
+  const personId = useRef(0);
   // Kept in memory for this tab only; never written to storage.
   const [accessCode, setAccessCode] = useState("");
   const [schema, setSchema] = useState<"default" | "custom">("default");
@@ -118,6 +122,7 @@ export function Workbench() {
 
   const pickCsv = async (file: File) => {
     setFormError(null);
+    setEdits({});
     setCsv(file);
     const parsed = previewCsv(await file.text());
     setPreview(parsed);
@@ -158,16 +163,65 @@ export function Workbench() {
     }
   };
 
-  // Which resume_path values have a matching upload, before the run.
+  const csvPeople = useMemo(() => (csv === null ? [] : (preview?.people ?? [])), [csv, preview]);
+
+  // Keep the People table in step with the uploads. With no CSV, each resume
+  // no row links gets a row of its own; links to removed files are cleared.
+  useEffect(() => {
+    const names = new Set(resumes.map((file) => file.name));
+    setAdded((current) => {
+      const next = current
+        .filter((person) => !(person.auto === true && (csv !== null || !names.has(person.resume))))
+        .map((person) => (person.resume !== "" && !names.has(person.resume) ? { ...person, resume: "" } : person));
+      if (csv === null) {
+        const linked = new Set(next.map((person) => uploadKey(person.resume)));
+        for (const file of resumes) {
+          if (!linked.has(uploadKey(file.name))) {
+            personId.current += 1;
+            next.push({ id: personId.current, name: "", github: "", resume: file.name, auto: true });
+          }
+        }
+      }
+      const same = next.length === current.length && next.every((person, i) => person === current[i]);
+      return same ? current : next;
+    });
+    setEdits((current) => {
+      const stale = Object.entries(current).filter(
+        ([, edit]) => edit.resume !== undefined && edit.resume !== "" && !names.has(edit.resume),
+      );
+      if (stale.length === 0) return current;
+      const next = { ...current };
+      for (const [row, edit] of stale) next[Number(row)] = { ...edit, resume: undefined };
+      return next;
+    });
+  }, [csv, resumes]);
+
+  // Each uploaded file, and each CSV resume_path with no upload, with its state before the run.
   const resumeRows = useMemo(() => {
-    const uploaded = new Set(resumes.map((file) => uploadKey(file.name)));
-    const named = preview?.resumePaths ?? [];
-    const rows = named.map((path) => ({ name: path, has: uploaded.has(uploadKey(path)) }));
-    const extra = resumes
-      .filter((file) => !named.some((path) => uploadKey(path) === uploadKey(file.name)))
-      .map((file) => ({ name: file.name, has: true, unused: true }));
-    return [...rows, ...extra];
-  }, [preview, resumes]);
+    const linked = linkedUploads(csvPeople, edits, added, resumes);
+    const missing = csvPeople
+      .filter((person, row) => edits[row]?.resume === undefined && csvResume(person, resumes) === MISSING)
+      .map((person) => ({ name: person.resume, has: false, unused: false }));
+    const files = resumes.map((file) => ({ name: file.name, has: true, unused: !linked.has(uploadKey(file.name)) }));
+    return [...missing, ...files];
+  }, [csvPeople, edits, added, resumes]);
+
+  const extraRows = added
+    .map((person) => ({
+      name: person.name.trim() || undefined,
+      github_username: person.github.trim() || undefined,
+      resume_path: person.resume || undefined,
+    }))
+    .filter((row) => row.name !== undefined || row.github_username !== undefined || row.resume_path !== undefined);
+  const rowEdits = Object.entries(edits)
+    .filter(([, edit]) => edit.github !== undefined || edit.resume !== undefined)
+    .map(([row, edit]) => ({
+      row: Number(row),
+      name: csvPeople[Number(row)]?.name ?? "",
+      github_username: edit.github?.trim(),
+      resume_path: edit.resume,
+    }));
+  const unnamed = added.some((person) => person.name.trim() === "");
 
   const addLog = (tag: string, text: string, tone: LogLine["tone"] = "plain") => {
     logId.current += 1;
@@ -209,8 +263,8 @@ export function Workbench() {
   };
 
   const runBatch = async () => {
-    if (csv === null) {
-      setFormError("Add a recruiter CSV first.");
+    if (csv === null && extraRows.length === 0) {
+      setFormError("Add a recruiter CSV, a resume, or a person first.");
       return;
     }
     if (schema === "custom" && config === null) {
@@ -227,13 +281,14 @@ export function Workbench() {
     try {
       await startRun(
         {
-          csv,
+          csv: csv ?? undefined,
           resumes,
           options: {
             llm,
             asOf: asOf || undefined,
-            githubUser: githubUser.trim() || undefined,
             config: schema === "custom" ? config?.value : undefined,
+            rowEdits: rowEdits.length > 0 ? rowEdits : undefined,
+            extraRows: extraRows.length > 0 ? extraRows : undefined,
           },
           accessCode: llm && accessCode.trim() !== "" ? accessCode.trim() : undefined,
         },
@@ -317,15 +372,15 @@ export function Workbench() {
           <div className="input-block">
             <div className="input-head mono">
               <span>[02] RESUMES</span>
-              <span className="muted">matched by resume_path</span>
+              <span className="muted">linked in [04] PEOPLE</span>
             </div>
             {resumeRows.length > 0 && (
               <ul className="file-list mono">
                 {resumeRows.map((row) => {
                   const read = readState[uploadKey(row.name)];
                   const state =
-                    read === true ? "✓ READ" : read === false ? "✗ FAILED" : row.has ? ("unused" in row ? "NOT IN CSV" : "READY") : "✗ MISSING";
-                  const tone = read === false || !row.has ? "bad" : read === true ? "ok" : "muted";
+                    read === true ? "✓ READ" : read === false ? "✗ FAILED" : !row.has ? "✗ MISSING" : row.unused ? "NOT LINKED" : "READY";
+                  const tone = read === false || !row.has || row.unused ? "bad" : read === true ? "ok" : "muted";
                   return (
                     <li key={row.name}>
                       <span>{row.name}</span>
@@ -339,7 +394,14 @@ export function Workbench() {
               <span className="mono drop-center">⇣ drop .pdf / .docx / .txt / .md</span>
             </DropZone>
             {resumes.length > 0 && (
-              <button type="button" className="link-button mono" onClick={() => setResumes([])}>
+              <button
+                type="button"
+                className="link-button mono"
+                onClick={() => {
+                  setResumes([]);
+                  setReadState({});
+                }}
+              >
                 clear {resumes.length} file{resumes.length === 1 ? "" : "s"}
               </button>
             )}
@@ -349,7 +411,7 @@ export function Workbench() {
             <div className="toggle-row">
               <span className="toggle-copy">
                 <span className="mono">[03] LLM EXTRACTION</span>
-                <span className="muted">Jobs, degrees, headline, skills from resumes</span>
+                <span className="muted">Name, location, headline, skills, jobs, degrees from resumes</span>
               </span>
               <button
                 type="button"
@@ -396,17 +458,33 @@ export function Workbench() {
           </div>
 
           <div className="input-block">
-            <label className="field-col">
-              <span className="mono">[04] GITHUB</span>
-              <span className="muted">Use one username for every row (optional)</span>
-              <input
-                type="text"
-                className="mono"
-                value={githubUser}
-                placeholder="each row's github_username"
-                onChange={(event) => setGithubUser(event.target.value)}
-              />
-            </label>
+            <div className="input-head mono">
+              <span>[04] PEOPLE</span>
+              <span className="muted">one row = one candidate</span>
+            </div>
+            <Roster
+              people={csvPeople}
+              edits={edits}
+              added={added}
+              uploads={resumes}
+              onEdit={(row, edit) =>
+                setEdits((current) => {
+                  const next = { ...current };
+                  if (edit.github === undefined && edit.resume === undefined) delete next[row];
+                  else next[row] = edit;
+                  return next;
+                })
+              }
+              onAddedChange={setAdded}
+              onAdd={() => {
+                personId.current += 1;
+                const id = personId.current;
+                setAdded((current) => [...current, { id, name: "", github: "", resume: "" }]);
+              }}
+            />
+            {unnamed && !llm && (
+              <p className="note mono">A row with no name gets one only from its resume: turn on [03] LLM EXTRACTION.</p>
+            )}
           </div>
 
           <div className="input-block">
@@ -432,7 +510,7 @@ export function Workbench() {
                 {formError}
               </p>
             )}
-            <button type="submit" className="btn btn-ink run-button" disabled={running || csv === null}>
+            <button type="submit" className="btn btn-ink run-button" disabled={running || (csv === null && extraRows.length === 0)}>
               {running ? "RUNNING…" : "RUN PIPELINE ▶"}
             </button>
           </div>
@@ -459,7 +537,7 @@ export function Workbench() {
             <div className="terminal-body mono scroll-quiet" aria-live="polite">
               {log.length === 0 && (
                 <div className="muted-ink">
-                  {result ? "Showing the last run. Run again to see its log." : "Waiting for a batch. Add a CSV, or load the sample batch."}
+                  {result ? "Showing the last run. Run again to see its log." : "Waiting for a batch. Add a CSV or resumes, or load the sample batch."}
                 </div>
               )}
               {log.map((line) => (

@@ -204,13 +204,16 @@ function candidateIdFromMatchKey(matchKey: string): string {
   return createHash("sha256").update(matchKey).digest("hex");
 }
 
-// The match key (and so candidate_id) comes from the CSV facts when there are
-// any. A merged-in GitHub or resume email therefore can't change the id or make the key
-// ambiguous, and the same CSV row always gets the same id.
+// The match key (and so candidate_id) comes from the CSV facts when they
+// identify the person (an email, or name+company). A merged-in GitHub or resume
+// email therefore can't change the id or make the key ambiguous, and the same
+// CSV row always gets the same id. A row that doesn't identify anyone by
+// itself (e.g. a roster row that only links a resume) takes its key from the
+// facts its sources brought, so two such rows for one person merge.
 function resolveMatchKey(facts: NormalizedFact[]): string {
   const csvFacts = facts.filter((fact) => fact.source === "csv");
   const anchor = csvFacts.length > 0 ? csvFacts : facts;
-  return computeMatchKey(anchor) ?? standaloneMatchKey(anchor);
+  return computeMatchKey(anchor) ?? computeMatchKey(facts) ?? standaloneMatchKey(anchor);
 }
 
 export function groupFactsByCandidate(

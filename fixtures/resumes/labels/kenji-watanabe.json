@@ -1,5 +1,7 @@
 {
   "file": "kenji-watanabe.txt",
+  "full_name": "KENJI WATANABE",
+  "location": "Tokyo, Japan",
   "headline": "Site Reliability Engineer",
   "skills": [
     "Linux",

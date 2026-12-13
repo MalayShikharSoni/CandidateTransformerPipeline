@@ -19,6 +19,7 @@ import type { ProjectionConfig } from "./schemas/config.js";
 import type { RawFact } from "./schemas/raw-fact.js";
 import { validateProjectedOutput } from "./validate/validate-output.js";
 import { sortWarnings } from "./adapters/warnings.js";
+import { applyRowEdits, extraRowFacts, githubUsernameFromUrl, type ExtraRow, type RowEdit } from "./roster.js";
 
 /**
  * The whole pipeline as one function with no console or process access, so
@@ -26,7 +27,12 @@ import { sortWarnings } from "./adapters/warnings.js";
  */
 
 export interface PipelineOptions {
-  csvPath: string;
+  /** Recruiter CSV. Optional when extraRows names at least one person. */
+  csvPath?: string;
+  /** Changes to CSV rows (GitHub username, resume), checked against each row's name. */
+  rowEdits?: RowEdit[];
+  /** People added outside the CSV (the web roster's "+", the CLI's --resume). */
+  extraRows?: ExtraRow[];
   config: ProjectionConfig;
   /** One username for every row (the --github flag). Otherwise each row's github_username. */
   githubUser?: string;
@@ -36,8 +42,8 @@ export interface PipelineOptions {
   /** Max GitHub requests in flight at once. */
   concurrency?: number;
   /**
-   * Reads jobs, degrees, headline and skills from resumes with an LLM (the
-   * --llm flag). Without it, resumes contribute only regex facts.
+   * Reads name, location, headline, skills, jobs and degrees from resumes with
+   * an LLM (the --llm flag). Without it, resumes contribute only regex facts.
    */
   extractResume?: ResumeExtractor;
   llmCache?: LlmCache;
@@ -46,7 +52,8 @@ export interface PipelineOptions {
   /**
    * Maps a resume_path from the CSV to a file to read, or undefined when there
    * is none. The web server matches uploaded files by name, so a CSV can never
-   * point it at other files on the server. Default: relative to the CSV's folder.
+   * point it at other files on the server. Default: relative to the CSV's
+   * folder, or to the working directory when there is no CSV.
    */
   resolveResumePath?: (shownAs: string) => string | undefined;
   /** Progress callback: stage starts and ends, each source read, warnings. */
@@ -170,12 +177,12 @@ interface ResumeReadResult {
   valuesDropped: number;
 }
 
-/** Reads every resume named in the CSV. A path is relative to the CSV's folder. */
+/** Reads every resume a row names. A path is relative to the CSV's folder. */
 async function readResumesForRows(
   rowBuckets: Map<number, RawFact[]>,
   options: PipelineOptions,
 ): Promise<ResumeReadResult> {
-  const csvDir = dirname(options.csvPath);
+  const csvDir = options.csvPath === undefined ? process.cwd() : dirname(options.csvPath);
   const resolveDefault = (shownAs: string) =>
     isAbsolute(shownAs) ? shownAs : resolvePath(csvDir, shownAs);
   const resolveFile = options.resolveResumePath ?? resolveDefault;
@@ -316,6 +323,40 @@ async function fetchGitHubFactsForJobs(
   };
 }
 
+function fetchJobsFromResumeLinks(
+  rowBuckets: Map<number, RawFact[]>,
+  resumeFacts: RawFact[],
+): FetchJob[] {
+  const jobs: FetchJob[] = [];
+  for (const [rowIndex, facts] of rowBuckets) {
+    if (githubUsernameFromRow(facts) !== undefined) {
+      continue;
+    }
+    const link = resumeFacts.find(
+      (fact) =>
+        fact.rowIndex === rowIndex &&
+        fact.field === "links.github" &&
+        !fact.sourceMethod.startsWith("resume_llm:"),
+    );
+    const username =
+      typeof link?.rawValue === "string" ? githubUsernameFromUrl(link.rawValue) : undefined;
+    if (username !== undefined) {
+      jobs.push({ rowIndex, username, linkedFromRow: true });
+    }
+  }
+  return jobs;
+}
+
+function combineGitHub(a: GitHubFetchResult, b: GitHubFetchResult): GitHubFetchResult {
+  return {
+    facts: [...a.facts, ...b.facts],
+    warnings: sortWarnings([...a.warnings, ...b.warnings]),
+    usernames: a.usernames + b.usernames,
+    cacheHits: a.cacheHits + b.cacheHits,
+    rateLimitRemaining: b.rateLimitRemaining ?? a.rateLimitRemaining,
+  };
+}
+
 export async function runPipeline(options: PipelineOptions): Promise<PipelineResult> {
   const emit = options.onEvent ?? (() => undefined);
   const stage = <T>(name: StageName, work: () => T): T => {
@@ -326,15 +367,32 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   };
 
   emit({ type: "stage", stage: "ingest", status: "start" });
-  const csv = await readCsvFacts(options.csvPath);
-  if (csv.error !== undefined) {
-    return { ok: false, error: csv.error };
+  let csv: { facts: RawFact[]; rowCount: number } = { facts: [], rowCount: 0 };
+  if (options.csvPath !== undefined) {
+    const read = await readCsvFacts(options.csvPath);
+    if (read.error !== undefined) {
+      return { ok: false, error: read.error };
+    }
+    csv = read;
+  }
+  if (options.rowEdits !== undefined && options.rowEdits.length > 0) {
+    const edited = applyRowEdits(csv.facts, csv.rowCount, options.rowEdits);
+    if ("error" in edited) {
+      return { ok: false, error: edited.error };
+    }
+    csv = { ...csv, facts: edited.facts };
+  }
+  const extra = extraRowFacts(options.extraRows ?? [], csv.rowCount);
+  // Rows are the run's people: CSV rows plus any added ones.
+  const rowFacts = [...csv.facts, ...extra];
+  if (options.csvPath === undefined && extra.length === 0) {
+    return { ok: false, error: "nothing to read: give a CSV or at least one person (e.g. a resume)." };
   }
 
-  const rowBuckets = bucketCsvFactsByRow(csv.facts);
+  const rowBuckets = bucketCsvFactsByRow(rowFacts);
   const jobs = buildFetchJobs(rowBuckets, options.githubUser);
   // GitHub and resumes are independent, so read them at the same time.
-  const [github, resumes] = await Promise.all([
+  const [firstGithub, resumes] = await Promise.all([
     jobs.length > 0
       ? fetchGitHubFactsForJobs(jobs, options)
       : Promise.resolve<GitHubFetchResult>({
@@ -346,6 +404,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
         }),
     readResumesForRows(rowBuckets, options),
   ]);
+  // A row with a resume but no GitHub username: use the GitHub link the
+  // candidate wrote in that resume. Explicit, like a CSV github_username.
+  const linkJobs =
+    options.githubUser === undefined ? fetchJobsFromResumeLinks(rowBuckets, resumes.facts) : [];
+  const github =
+    linkJobs.length === 0
+      ? firstGithub
+      : combineGitHub(firstGithub, await fetchGitHubFactsForJobs(linkJobs, options));
   const warnings = sortWarnings([...github.warnings, ...resumes.warnings]);
   for (const warning of warnings) {
     emit({ type: "warning", warning });
@@ -354,7 +420,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
 
   // Every source already mapped its data to RawFacts while being read; this
   // stage just pools them.
-  const facts = stage("extract", () => [...csv.facts, ...resumes.facts, ...github.facts]);
+  const facts = stage("extract", () => [...rowFacts, ...resumes.facts, ...github.facts]);
   const normalized = stage("normalize", () => normalizeFacts(facts));
   const groups = stage("merge", () => groupFactsByCandidate(normalized));
   const asOf = options.asOf ?? currentMonth();

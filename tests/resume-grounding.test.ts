@@ -15,7 +15,7 @@ SKILLS
 Go, Java, PostgreSQL`;
 
 function extraction(overrides: Partial<ResumeExtraction>): ResumeExtraction {
-  return { headline: null, skills: [], experience: [], education: [], ...overrides };
+  return { full_name: null, location: null, headline: null, skills: [], experience: [], education: [], ...overrides };
 }
 
 describe("canon", () => {

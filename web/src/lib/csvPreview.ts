@@ -1,22 +1,44 @@
 /**
- * Reads just enough of a CSV in the browser to preview it before a run:
- * the header, the row count and the resume_path values. Quoted fields and
- * escaped quotes ("") are handled; the server does the real parsing.
+ * Reads a CSV in the browser before a run: the header, and per row the
+ * values the People table needs (name, github_username, resume_path). It
+ * follows the server's csv-parse settings closely enough that row N here is
+ * row N there: BOM removed, quoted fields (with "" escapes and line breaks)
+ * kept together, empty lines skipped, values trimmed. The server still does
+ * the real parsing, and refuses an edit whose row name doesn't match.
  */
+export interface CsvPerson {
+  name: string;
+  github: string;
+  resume: string;
+}
+
 export interface CsvPreview {
   columns: string[];
   rows: number;
   resumePaths: string[];
+  people: CsvPerson[];
 }
 
-function parseLine(line: string): string[] {
-  const cells: string[] = [];
+/** Splits the text into records of cells. Line breaks inside quotes stay in the cell. */
+function parseRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
   let cell = "";
   let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
+  let sawContent = false;
+
+  const endRecord = () => {
+    record.push(cell.trim());
+    if (sawContent) records.push(record);
+    record = [];
+    cell = "";
+    sawContent = false;
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
     if (quoted) {
-      if (c === '"' && line[i + 1] === '"') {
+      if (c === '"' && text[i + 1] === '"') {
         cell += '"';
         i++;
       } else if (c === '"') {
@@ -24,36 +46,48 @@ function parseLine(line: string): string[] {
       } else {
         cell += c;
       }
-    } else if (c === '"') {
+      continue;
+    }
+    if (c === '"') {
       quoted = true;
+      sawContent = true;
     } else if (c === ",") {
-      cells.push(cell.trim());
+      record.push(cell.trim());
       cell = "";
+      sawContent = true;
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      endRecord();
     } else {
       cell += c;
+      if (c.trim() !== "") sawContent = true;
     }
   }
-  cells.push(cell.trim());
-  return cells;
+  endRecord();
+  return records;
 }
 
 export function previewCsv(text: string): CsvPreview {
-  const lines = text
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== "");
-  if (lines.length === 0) return { columns: [], rows: 0, resumePaths: [] };
+  // Drop a byte-order mark (U+FEFF), like csv-parse does.
+  const records = parseRecords(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  if (records.length === 0) return { columns: [], rows: 0, resumePaths: [], people: [] };
 
-  const columns = parseLine(lines[0]);
-  const resumeIndex = columns.indexOf("resume_path");
-  const resumePaths =
-    resumeIndex === -1
-      ? []
-      : lines
-          .slice(1)
-          .map((line) => parseLine(line)[resumeIndex] ?? "")
-          .filter((path) => path !== "");
-  return { columns, rows: lines.length - 1, resumePaths };
+  const [columns, ...rows] = records;
+  const at = (row: string[], column: string) => {
+    const index = columns.indexOf(column);
+    return index === -1 ? "" : (row[index] ?? "");
+  };
+  const people = rows.map((row) => ({
+    name: at(row, "name"),
+    github: at(row, "github_username"),
+    resume: at(row, "resume_path"),
+  }));
+  return {
+    columns,
+    rows: rows.length,
+    resumePaths: people.map((person) => person.resume).filter((path) => path !== ""),
+    people,
+  };
 }
 
 /** The file-name part of a path, lower-cased, the way the server matches uploads. */

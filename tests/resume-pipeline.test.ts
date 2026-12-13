@@ -8,6 +8,7 @@ import { normalizeFacts } from "../src/normalizers/index.js";
 import { runPipeline, type PipelineOptions } from "../src/pipeline.js";
 import { DEFAULT_CONFIG } from "../src/schemas/config.js";
 import type { RawFact } from "../src/schemas/raw-fact.js";
+import { offlineGitHub } from "./helpers.js";
 
 const CSV = "fixtures/recruiter-with-resumes.csv";
 const AS_OF = "2026-11";
@@ -44,7 +45,7 @@ function byName(records: unknown[], name: string): Candidate {
 }
 
 function run(options: Partial<PipelineOptions>) {
-  return runPipeline({ csvPath: CSV, config: DEFAULT_CONFIG, asOf: AS_OF, ...options });
+  return runPipeline({ csvPath: CSV, config: DEFAULT_CONFIG, asOf: AS_OF, fetch: offlineGitHub, ...options });
 }
 
 describe("pipeline with resumes and --llm", () => {

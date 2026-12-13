@@ -2,9 +2,19 @@ import { createSseParser } from "./sse";
 import type { Health, RunEvent } from "./types";
 
 export interface RunRequest {
-  csv: File;
+  /** Optional when extraRows adds at least one person. */
+  csv?: File;
   resumes: File[];
-  options: { llm: boolean; asOf?: string; githubUser?: string; config?: unknown };
+  options: {
+    llm: boolean;
+    asOf?: string;
+    githubUser?: string;
+    config?: unknown;
+    /** People-table changes to CSV rows, each with the row's name so the server can check it. */
+    rowEdits?: Array<{ row: number; name: string; github_username?: string; resume_path?: string }>;
+    /** People added outside the CSV. */
+    extraRows?: Array<{ name?: string; github_username?: string; resume_path?: string }>;
+  };
   /** Unlocks real LLM runs on servers that require one. Sent as a header, never stored. */
   accessCode?: string;
 }
@@ -25,7 +35,7 @@ export async function startRun(
   signal?: AbortSignal,
 ): Promise<void> {
   const form = new FormData();
-  form.append("csv", request.csv);
+  if (request.csv) form.append("csv", request.csv);
   for (const resume of request.resumes) form.append("resumes", resume);
   form.append("options", JSON.stringify(request.options));
 

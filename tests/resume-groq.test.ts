@@ -3,7 +3,7 @@ import { extractorFromEnv } from "../src/adapters/llm-provider.js";
 import { createGroqExtractor, GROQ_MODEL, GROQ_URL } from "../src/adapters/resume-groq.js";
 import { RESUME_MODEL, SYSTEM_PROMPT } from "../src/adapters/resume-llm.js";
 
-const OUTPUT = { headline: null, skills: ["Go"], experience: [], education: [] };
+const OUTPUT = { full_name: null, location: null, headline: null, skills: ["Go"], experience: [], education: [] };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -44,7 +44,7 @@ describe("createGroqExtractor", () => {
     const format = body.response_format as { type: string; json_schema: { strict: boolean; schema: Record<string, unknown> } };
     expect(format.type).toBe("json_schema");
     expect(format.json_schema.strict).toBe(true);
-    expect(format.json_schema.schema.required).toEqual(["headline", "skills", "experience", "education"]);
+    expect(format.json_schema.schema.required).toEqual(["full_name", "location", "headline", "skills", "experience", "education"]);
     expect(format.json_schema.schema.additionalProperties).toBe(false);
     expect(JSON.stringify(format.json_schema.schema)).not.toMatch(/\$schema|minimum|maximum/);
   });

@@ -19,6 +19,12 @@ import type { CandidateFactGroup } from "./group.js";
 export const SOURCE_PRECEDENCE: readonly SourceName[] = ["csv", "resume", "github"];
 type Source = SourceName;
 
+// Precedence for single-value fields and the order of list values. An LLM
+// reading of a resume ranks below every other source: it fills a field only
+// when the CSV, the resume's regex matches and GitHub all have nothing.
+type Rank = Source | "resume_llm";
+export const RANK_PRECEDENCE: readonly Rank[] = ["csv", "resume", "github", "resume_llm"];
+
 interface ScalarCandidate {
   source: Source;
   fact: NormalizedFact;
@@ -44,6 +50,10 @@ function valuesEqual(a: string, b: string): boolean {
 /** Resume facts the LLM extracted (after the grounding check), as opposed to regex. */
 export function isLlmFact(fact: NormalizedFact): boolean {
   return fact.sourceMethod.startsWith("resume_llm:");
+}
+
+function rankOf(fact: NormalizedFact): Rank {
+  return isLlmFact(fact) ? "resume_llm" : fact.source;
 }
 
 // Base confidence by how a fact was obtained: the recruiter's own CSV, a regex
@@ -107,17 +117,18 @@ function toScalarCandidate(fact: NormalizedFact): ScalarCandidate {
 function candidatesForField(
   facts: NormalizedFact[],
   field: string,
-): Partial<Record<Source, ScalarCandidate>> {
-  const candidates: Partial<Record<Source, ScalarCandidate>> = {};
+): Partial<Record<Rank, ScalarCandidate>> {
+  const candidates: Partial<Record<Rank, ScalarCandidate>> = {};
 
   for (const fact of facts) {
     if (fact.field !== field) {
       continue;
     }
-    if (candidates[fact.source] !== undefined) {
+    const rank = rankOf(fact);
+    if (candidates[rank] !== undefined) {
       continue;
     }
-    candidates[fact.source] = toScalarCandidate(fact);
+    candidates[rank] = toScalarCandidate(fact);
   }
 
   return candidates;
@@ -140,14 +151,16 @@ function scalarProvenanceMethod(
   return winner.valueMethod;
 }
 
+// Values carry their real source, so a resume's regex value and its own LLM
+// value never count as two sources agreeing or disagreeing.
 function eligibleValues(
-  candidates: Partial<Record<Source, ScalarCandidate>>,
+  candidates: Partial<Record<Rank, ScalarCandidate>>,
 ): Array<{ source: Source; value: string }> {
   const values: Array<{ source: Source; value: string }> = [];
-  for (const source of SOURCE_PRECEDENCE) {
-    const candidate = candidates[source];
+  for (const rank of RANK_PRECEDENCE) {
+    const candidate = candidates[rank];
     if (candidate?.eligible === true && candidate.value !== null) {
-      values.push({ source, value: candidate.value });
+      values.push({ source: candidate.source, value: candidate.value });
     }
   }
   return values;
@@ -155,7 +168,7 @@ function eligibleValues(
 
 /** true when another source gives the same value as the winner. */
 function otherSourceAgrees(
-  candidates: Partial<Record<Source, ScalarCandidate>>,
+  candidates: Partial<Record<Rank, ScalarCandidate>>,
   winner: ScalarCandidate,
 ): boolean {
   return eligibleValues(candidates).some(
@@ -166,7 +179,7 @@ function otherSourceAgrees(
 
 /** true when another source gives a valid value that differs from the winner's. */
 function otherSourceDisagrees(
-  candidates: Partial<Record<Source, ScalarCandidate>>,
+  candidates: Partial<Record<Rank, ScalarCandidate>>,
   winner: ScalarCandidate,
 ): boolean {
   return eligibleValues(candidates).some(
@@ -183,8 +196,8 @@ export function resolveScalarField(
   const candidates = candidatesForField(facts, field);
 
   let winner: ScalarCandidate | null = null;
-  for (const source of SOURCE_PRECEDENCE) {
-    const candidate = candidates[source];
+  for (const rank of RANK_PRECEDENCE) {
+    const candidate = candidates[rank];
     if (candidate?.eligible === true) {
       winner = candidate;
       break;
@@ -225,10 +238,10 @@ function collectEligibleValues(facts: NormalizedFact[], field: string): {
 } {
   const contributors = new Set<Source>();
   let usedNormalization = false;
-  const valuesBySource = new Map<Source, Set<string>>();
+  const valuesByRank = new Map<Rank, Set<string>>();
 
-  for (const source of SOURCE_PRECEDENCE) {
-    valuesBySource.set(source, new Set());
+  for (const rank of RANK_PRECEDENCE) {
+    valuesByRank.set(rank, new Set());
   }
 
   for (const fact of facts) {
@@ -242,7 +255,7 @@ function collectEligibleValues(facts: NormalizedFact[], field: string): {
     }
 
     contributors.add(fact.source);
-    valuesBySource.get(fact.source)?.add(candidate.value);
+    valuesByRank.get(rankOf(fact))?.add(candidate.value);
 
     if (candidate.valueMethod === "normalized") {
       usedNormalization = true;
@@ -252,8 +265,8 @@ function collectEligibleValues(facts: NormalizedFact[], field: string): {
   const values: string[] = [];
   const seen = new Set<string>();
 
-  for (const source of SOURCE_PRECEDENCE) {
-    for (const value of valuesBySource.get(source) ?? []) {
+  for (const rank of RANK_PRECEDENCE) {
+    for (const value of valuesByRank.get(rank) ?? []) {
       const dedupeKey =
         field === "emails" ? normalizeKeyPart(value) : value;
       if (seen.has(dedupeKey)) {
@@ -721,12 +734,15 @@ function resolveLocation(facts: NormalizedFact[]): {
 } {
   const empty = { city: null, region: null, country: null };
 
-  const rawFact = facts.find(
-    (fact) =>
-      fact.field === "location.raw" &&
-      typeof fact.rawValue === "string" &&
-      fact.rawValue.trim() !== "",
-  );
+  // By rank, like any single value: GitHub's location beats one the LLM read.
+  const rawFact = facts
+    .filter(
+      (fact) =>
+        fact.field === "location.raw" &&
+        typeof fact.rawValue === "string" &&
+        fact.rawValue.trim() !== "",
+    )
+    .sort((a, b) => RANK_PRECEDENCE.indexOf(rankOf(a)) - RANK_PRECEDENCE.indexOf(rankOf(b)))[0];
   // find() does not narrow rawValue from unknown, so check the type again here.
   if (rawFact === undefined || typeof rawFact.rawValue !== "string") {
     return { location: empty, provenance: null };
@@ -755,7 +771,11 @@ function resolveLocation(facts: NormalizedFact[]): {
 
   const populated = location.city !== null || location.country !== null;
   const provenance = populated
-    ? { field: "location", source: rawFact.source, method: "direct" as const }
+    ? {
+        field: "location",
+        source: rawFact.source,
+        method: isLlmFact(rawFact) ? ("llm_extracted" as const) : ("direct" as const),
+      }
     : null;
 
   return { location, provenance };

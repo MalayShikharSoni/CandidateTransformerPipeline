@@ -1,9 +1,11 @@
 {
-  "note": "HAND-WRITTEN STAND-INS, not real model answers: the answer key plus three deliberate mistakes (an invented skill and job for ananya-iyer, a reworded title for daniel-okafor) for the grounding check to catch. Tests replay this file. Replace it with real answers by running 'npm run eval:resumes -- --record' with ANTHROPIC_API_KEY set.",
+  "note": "HAND-WRITTEN STAND-INS, not real model answers: the answer key plus four deliberate mistakes (an invented skill and job for ananya-iyer, a reworded title for daniel-okafor, a location leila-haddad's resume never states) for the grounding check to catch. Tests replay this file. Replace it with real answers by running 'npm run eval:resumes -- --record' with ANTHROPIC_API_KEY or GROQ_API_KEY set.",
   "responses": {
     "ananya-iyer.pdf": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Ananya Iyer",
+        "location": "Bengaluru, India",
         "headline": "Senior Backend Engineer",
         "skills": [
           "Go",
@@ -46,6 +48,8 @@
     "daniel-okafor.pdf": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Daniel Okafor",
+        "location": "Lagos, Nigeria",
         "headline": "Full-Stack Developer",
         "skills": [
           "Python",
@@ -81,6 +85,8 @@
     "sofia-marin.docx": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Sofia Marín",
+        "location": "Granada, Spain",
         "headline": "Data Analyst",
         "skills": [
           "SQL",
@@ -127,6 +133,8 @@
     "kenji-watanabe.txt": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "KENJI WATANABE",
+        "location": "Tokyo, Japan",
         "headline": "Site Reliability Engineer",
         "skills": [
           "Linux",
@@ -161,6 +169,8 @@
     "priya-desai.md": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Priya Desai",
+        "location": null,
         "headline": "Product Designer",
         "skills": [
           "Figma",
@@ -194,6 +204,8 @@
     "tomas-novak.pdf": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Tomas Novak",
+        "location": "Prague",
         "headline": null,
         "skills": [],
         "experience": [
@@ -223,6 +235,8 @@
     "leila-haddad.docx": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Leila Haddad",
+        "location": "Dubai, UAE",
         "headline": null,
         "skills": [],
         "experience": [
@@ -239,6 +253,8 @@
     "marcus-bell.txt": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Marcus Bell",
+        "location": null,
         "headline": "Mobile Developer",
         "skills": [
           "Swift",
@@ -271,6 +287,8 @@
     "aisha-rahman.pdf": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Aisha Rahman",
+        "location": null,
         "headline": "Machine Learning Engineer",
         "skills": [
           "PyTorch",
@@ -304,6 +322,8 @@
     "lucas-ferreira.txt": {
       "model": "hand-written-stand-in",
       "output": {
+        "full_name": "Lucas Ferreira",
+        "location": null,
         "headline": "QA Engineer",
         "skills": [
           "Selenium",

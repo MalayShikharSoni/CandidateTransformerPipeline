@@ -2,6 +2,7 @@ import { basename, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPipeline, STAGES, type PipelineEvent } from "../src/pipeline.js";
 import { DEFAULT_CONFIG } from "../src/schemas/config.js";
+import { offlineGitHub } from "./helpers.js";
 
 const CSV = "fixtures/recruiter-with-resumes.csv";
 
@@ -10,6 +11,7 @@ describe("runPipeline progress events", () => {
     const events: PipelineEvent[] = [];
     const result = await runPipeline({
       csvPath: CSV,
+      fetch: offlineGitHub,
       config: DEFAULT_CONFIG,
       asOf: "2026-11",
       onEvent: (event) => events.push(event),
@@ -42,7 +44,7 @@ describe("runPipeline progress events", () => {
   });
 
   it("does not report events or details unless asked", async () => {
-    const result = await runPipeline({ csvPath: CSV, config: DEFAULT_CONFIG, asOf: "2026-11" });
+    const result = await runPipeline({ csvPath: CSV, fetch: offlineGitHub, config: DEFAULT_CONFIG, asOf: "2026-11" });
     expect(result.ok && result.details).toBeUndefined();
   });
 });
@@ -55,6 +57,7 @@ describe("resolveResumePath", () => {
   it("reads only files the resolver returns, and warns for the rest", async () => {
     const result = await runPipeline({
       csvPath: CSV,
+      fetch: offlineGitHub,
       config: DEFAULT_CONFIG,
       asOf: "2026-11",
       resolveResumePath: byUploadedName,
@@ -74,6 +77,7 @@ describe("resolveResumePath", () => {
     const seen: string[] = [];
     const result = await runPipeline({
       csvPath: CSV,
+      fetch: offlineGitHub,
       config: DEFAULT_CONFIG,
       asOf: "2026-11",
       resolveResumePath: (shownAs) => {
@@ -92,6 +96,7 @@ describe("includeFieldConfidence", () => {
   it("returns per-field confidences beside the records, in the same order", async () => {
     const result = await runPipeline({
       csvPath: CSV,
+      fetch: offlineGitHub,
       config: DEFAULT_CONFIG,
       asOf: "2026-11",
       includeFieldConfidence: true,

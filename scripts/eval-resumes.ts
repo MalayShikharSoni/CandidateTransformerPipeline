@@ -40,8 +40,8 @@ interface SavedResponses {
   responses: Record<string, { model: string; output: unknown }>;
 }
 
-type FieldName = "headline" | "skills" | "experience" | "education";
-const FIELDS: FieldName[] = ["headline", "skills", "experience", "education"];
+type FieldName = "full_name" | "location" | "headline" | "skills" | "experience" | "education";
+const FIELDS: FieldName[] = ["full_name", "location", "headline", "skills", "experience", "education"];
 
 function text(value: string | null | undefined): string {
   return value === null || value === undefined ? "" : canon(value);
@@ -59,8 +59,11 @@ function dateKey(value: string | null | undefined): string {
 
 /** One comparable string per item, so precision/recall is a multiset match. */
 function keysOf(truth: ResumeTruth): Record<FieldName, string[]> {
+  const single = (value: string | null) => (value === null ? [] : [text(value)]);
   return {
-    headline: truth.headline === null ? [] : [text(truth.headline)],
+    full_name: single(truth.full_name),
+    location: single(truth.location),
+    headline: single(truth.headline),
     skills: truth.skills.map((skill) => text(normalizeSkill(skill))),
     experience: truth.experience.map((job) =>
       [text(job.company), text(job.title), dateKey(job.start), dateKey(job.end)].join(" | "),
@@ -76,9 +79,18 @@ function keysOf(truth: ResumeTruth): Record<FieldName, string[]> {
 /** Rebuilds a ResumeTruth from the facts that passed grounding. */
 function groundedAsTruth(output: ResumeExtraction, resumeText: string) {
   const grounded = groundExtraction(output, resumeText, 0);
-  const truth: ResumeTruth = { headline: null, skills: [], experience: [], education: [] };
+  const truth: ResumeTruth = {
+    full_name: null,
+    location: null,
+    headline: null,
+    skills: [],
+    experience: [],
+    education: [],
+  };
   for (const fact of grounded.facts) {
     const value = fact.rawValue as never;
+    if (fact.field === "full_name") truth.full_name = value;
+    if (fact.field === "location.raw") truth.location = value;
     if (fact.field === "headline") truth.headline = value;
     if (fact.field === "skills") truth.skills.push(value);
     if (fact.field === "experience.entry") truth.experience.push(value);

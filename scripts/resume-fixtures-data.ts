@@ -9,6 +9,10 @@
  * extracted text interleaves the columns, DOCX, plain text, Markdown, numeric /
  * year-only / month-name / two-digit-year dates, a job with no dates,
  * overlapping jobs, a sparse resume, and a resume with an injected instruction.
+ * About half state a location under the name (one gives a city only); the rest
+ * state none, so the LLM must return null rather than guess one. No resume
+ * links a GitHub profile: the pipeline would follow it, and the web demo
+ * must never look up a real account.
  */
 
 export interface TruthJob {
@@ -26,6 +30,8 @@ export interface TruthSchool {
 }
 
 export interface ResumeTruth {
+  full_name: string | null;
+  location: string | null;
   headline: string | null;
   skills: string[];
   experience: TruthJob[];
@@ -53,6 +59,7 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       kind: "pdf",
       lines: [
         "Ananya Iyer",
+        "Bengaluru, India",
         "Senior Backend Engineer",
         "ananya.iyer@example.com | +91 98765 43101 | linkedin.com/in/ananya-iyer-dev | https://ananya.example.dev",
         "",
@@ -73,6 +80,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Ananya Iyer",
+      location: "Bengaluru, India",
       headline: "Senior Backend Engineer",
       skills: ["Go", "Java", "PostgreSQL", "Kafka", "Kubernetes"],
       experience: [
@@ -95,9 +104,9 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       kind: "pdf-two-column",
       left: [
         "Daniel Okafor",
+        "Lagos, Nigeria",
         "daniel.okafor@example.org",
         "+91 98765 43102",
-        "github.com/dokafor-dev",
         "",
         "SKILLS",
         "Python",
@@ -124,6 +133,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Daniel Okafor",
+      location: "Lagos, Nigeria",
       headline: "Full-Stack Developer",
       skills: ["Python", "TypeScript", "React", "AWS", "Docker"],
       experience: [
@@ -141,6 +152,7 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       kind: "docx",
       lines: [
         "Sofia Marín",
+        "Granada, Spain",
         "Data Analyst",
         "sofia.marin@example.net · +91 98765 43103",
         "",
@@ -157,6 +169,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Sofia Marín",
+      location: "Granada, Spain",
       headline: "Data Analyst",
       skills: ["SQL", "Python", "Tableau", "Excel"],
       experience: [
@@ -177,6 +191,7 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       extension: ".txt",
       lines: [
         "KENJI WATANABE",
+        "Tokyo, Japan",
         "Site Reliability Engineer",
         "kenji.w@example.com",
         "+91 98765 43104",
@@ -192,6 +207,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "KENJI WATANABE",
+      location: "Tokyo, Japan",
       headline: "Site Reliability Engineer",
       skills: ["Linux", "Terraform", "Prometheus", "Python"],
       experience: [
@@ -232,6 +249,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Priya Desai",
+      location: null,
       headline: "Product Designer",
       skills: ["Figma", "User Research", "Prototyping"],
       experience: [
@@ -254,6 +273,7 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       kind: "pdf",
       lines: [
         "Tomas Novak",
+        "Prague",
         "tomas.novak@example.com",
         "",
         "EXPERIENCE",
@@ -268,6 +288,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Tomas Novak",
+      location: "Prague",
       headline: null,
       skills: [],
       experience: [
@@ -286,6 +308,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       lines: ["Leila Haddad", "leila.haddad@example.com", "", "Barista, Blue Yonder Coffee, 2023 - Present"],
     },
     truth: {
+      full_name: "Leila Haddad",
+      location: null,
       headline: null,
       skills: [],
       experience: [{ company: "Blue Yonder Coffee", title: "Barista", start: "2023", end: "Present" }],
@@ -310,6 +334,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Marcus Bell",
+      location: null,
       headline: "Mobile Developer",
       skills: ["Swift", "Kotlin", "Firebase"],
       experience: [
@@ -346,6 +372,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Aisha Rahman",
+      location: null,
       headline: "Machine Learning Engineer",
       skills: ["PyTorch", "Python", "MLOps"],
       experience: [
@@ -380,6 +408,8 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
       ],
     },
     truth: {
+      full_name: "Lucas Ferreira",
+      location: null,
       headline: "QA Engineer",
       skills: ["Selenium", "Cypress", "Java"],
       experience: [
