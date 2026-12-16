@@ -12,12 +12,17 @@ export type Clock = () => number;
 export class RateLimiter {
   private readonly hits = new Map<string, number[]>();
 
+  /** Allows `limit` hits per key in any `windowMs`. A limit of 0 means no limit. */
   constructor(
     private readonly limit: number,
     private readonly windowMs: number,
     private readonly now: Clock = Date.now,
   ) {}
 
+  /**
+   * Records a hit for `key`. Refuses, with how long to wait, when the key already used its limit in
+   * the window.
+   */
   take(key: string): { ok: true } | { ok: false; retryAfterMs: number } {
     if (this.limit <= 0) return { ok: true };
     const now = this.now();
@@ -43,11 +48,13 @@ export class DailyBudget {
   private day = "";
   private used = 0;
 
+  /** Allows `cap` LLM resumes per day (UTC). */
   constructor(
     private readonly cap: number,
     private readonly now: Clock = Date.now,
   ) {}
 
+  /** Starts a new day's count when the date has changed. */
   private roll() {
     const today = new Date(this.now()).toISOString().slice(0, 10);
     if (today !== this.day) {
@@ -64,6 +71,7 @@ export class DailyBudget {
     return true;
   }
 
+  /** How many LLM resumes are left today. */
   remaining(): number {
     this.roll();
     return Math.max(0, this.cap - this.used);
@@ -95,6 +103,7 @@ export function clientIp(forwardedFor: string | undefined, socketIp: string | un
   return socketIp ?? "unknown";
 }
 
+/** A wait as people say it: "a minute" or "5 min". */
 export function formatWait(ms: number): string {
   const minutes = Math.ceil(ms / 60_000);
   return minutes <= 1 ? "a minute" : `${minutes} min`;

@@ -17,6 +17,7 @@ export interface CsvEdit {
   resume?: string;
 }
 
+/** A person added with "+ add person", who is not in the CSV. */
 export interface AddedPerson {
   id: number;
   name: string;
@@ -30,6 +31,10 @@ export interface AddedPerson {
 /** What a CSV row's resume_path points at: an uploaded file's name, "" or MISSING. */
 export const MISSING = "::missing::";
 
+/**
+ * The uploaded file a CSV row's resume_path names, "" when it names none, or MISSING when it isn't
+ * uploaded.
+ */
 export function csvResume(person: CsvPerson, uploads: File[]): string {
   if (person.resume === "") return "";
   const match = uploads.find((file) => uploadKey(file.name) === uploadKey(person.resume));
@@ -54,6 +59,7 @@ export function linkedUploads(
   return linked;
 }
 
+/** What the People table shows and the callbacks for changing it. The Workbench owns the state. */
 interface RosterProps {
   people: CsvPerson[];
   edits: Record<number, CsvEdit>;
@@ -64,10 +70,15 @@ interface RosterProps {
   onAdd: () => void;
 }
 
+/** One line of the table: a CSV row or an added person. */
 type Row =
   | { kind: "csv"; row: number; person: CsvPerson }
   | { kind: "added"; person: AddedPerson };
 
+/**
+ * The dropdown for choosing a row's resume among the uploaded files. Shows a missing file when the
+ * CSV names one that isn't uploaded.
+ */
 function ResumeSelect({
   label,
   value,
@@ -94,6 +105,10 @@ function ResumeSelect({
   );
 }
 
+/**
+ * The People table: one row per person, ten per page. CSV rows can change their GitHub and resume;
+ * added people can change everything.
+ */
 export function Roster({ people, edits, added, uploads, onEdit, onAddedChange, onAdd }: RosterProps) {
   const rows: Row[] = [
     ...people.map((person, row) => ({ kind: "csv" as const, row, person })),
@@ -105,6 +120,7 @@ export function Roster({ people, edits, added, uploads, onEdit, onAddedChange, o
   const page = Math.min(chosenPage, pages - 1);
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
+  /** Changes some fields of an added person. */
   const updateAdded = (id: number, change: Partial<AddedPerson>) =>
     onAddedChange(added.map((person) => (person.id === id ? { ...person, ...change, auto: false } : person)));
 

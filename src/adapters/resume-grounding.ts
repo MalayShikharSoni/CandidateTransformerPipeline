@@ -16,6 +16,10 @@
 /** How far apart (in characters of resume text) one entry's values may be. */
 export const ENTRY_WINDOW = 600;
 
+/**
+ * Puts text in a standard form before comparing: Unicode normalised, dashes, quotes and whitespace
+ * unified, lower case.
+ */
 export function canon(value: string): string {
   return value
     .normalize("NFKC")
@@ -27,6 +31,10 @@ export function canon(value: string): string {
     .toLowerCase();
 }
 
+/**
+ * Escapes characters that have a meaning in regular expressions, so a value can be searched for
+ * literally.
+ */
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -41,9 +49,13 @@ function occurrences(haystack: string, needle: string): number[] {
   return [...haystack.matchAll(pattern)].map((match) => match.index);
 }
 
+/**
+ * A resume's text, prepared once for the grounding checks: "is this value written in the resume?"
+ */
 export class ResumeText {
   readonly canonical: string;
 
+  /** Canonicalises the text once, so each check doesn't repeat it. */
   constructor(text: string) {
     this.canonical = canon(text);
   }

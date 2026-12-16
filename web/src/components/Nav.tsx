@@ -3,6 +3,7 @@ import { useHealth } from "../lib/useHealth";
 import { useRun } from "../lib/runStore";
 import "./nav.css";
 
+/** The CanonVerge logo: a small grid of squares, one of them green. */
 export function LogoMark({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden="true">
@@ -17,6 +18,7 @@ export function LogoMark({ size = 22 }: { size?: number }) {
   );
 }
 
+/** The top bar: logo, links to the pages, and the API status. */
 export function Nav() {
   const health = useHealth();
   const { run } = useRun();

@@ -30,12 +30,14 @@ async function replayExtractor() {
   return { extractor, calls };
 }
 
+/** The parts of an output record the tests read. */
 type Candidate = Record<string, unknown> & {
   full_name: string;
   experience: unknown[];
   provenance: unknown[];
 };
 
+/** The record of the candidate with this name. Fails the test if there is none. */
 function byName(records: unknown[], name: string): Candidate {
   const found = records.find((record) => (record as Candidate).full_name === name);
   if (found === undefined) {
@@ -44,6 +46,7 @@ function byName(records: unknown[], name: string): Candidate {
   return found as Candidate;
 }
 
+/** Runs the pipeline on the resume sample with the fake GitHub, plus any options given. */
 function run(options: Partial<PipelineOptions>) {
   return runPipeline({ csvPath: CSV, config: DEFAULT_CONFIG, asOf: AS_OF, fetch: offlineGitHub, ...options });
 }

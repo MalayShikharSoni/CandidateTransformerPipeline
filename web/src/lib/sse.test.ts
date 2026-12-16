@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSseParser, type SseMessage } from "./sse";
 
+/** A parser that collects every message it reads, for checking. */
 function collect() {
   const messages: SseMessage[] = [];
   return { messages, parser: createSseParser((m) => messages.push(m)) };

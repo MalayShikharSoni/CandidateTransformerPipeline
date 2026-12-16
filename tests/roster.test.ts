@@ -10,6 +10,7 @@ import type { RawFact } from "../src/schemas/raw-fact.js";
 import { DEFAULT_CONFIG } from "../src/schemas/config.js";
 import { offlineGitHub } from "./helpers.js";
 
+/** The parts of an output record the tests read. */
 type Candidate = {
   full_name: string | null;
   emails: string[];
@@ -19,12 +20,15 @@ type Candidate = {
   provenance: Array<{ field: string; source: string; method: string }>;
 };
 
+/** An extractor that replays the saved LLM answers. */
 const extractor = () => createReplayExtractor("fixtures/resume-llm-responses.json", "fixtures/resumes");
 
+/** Runs the pipeline with the fake GitHub, plus the options given. */
 function run(options: Partial<PipelineOptions>) {
   return runPipeline({ config: DEFAULT_CONFIG, asOf: "2026-11", fetch: offlineGitHub, ...options });
 }
 
+/** Runs the pipeline and returns its records. Fails the test if the run couldn't start. */
 async function records(options: Partial<PipelineOptions>): Promise<Candidate[]> {
   const result = await run(options);
   if (!result.ok) throw new Error(result.error);

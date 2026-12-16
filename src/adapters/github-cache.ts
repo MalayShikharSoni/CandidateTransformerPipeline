@@ -21,13 +21,19 @@ export interface ResponseCache {
 
 /** One JSON file per URL, named by a hash of the URL. */
 export class FileResponseCache implements ResponseCache {
+  /** Keeps the cache files in `dir`, which is created on first write. */
   constructor(private readonly dir: string) {}
 
+  /** The cache file for a URL: a hash of the URL, so any URL makes a safe file name. */
   private pathFor(url: string): string {
     const name = createHash("sha256").update(url).digest("hex").slice(0, 32);
     return join(this.dir, `${name}.json`);
   }
 
+  /**
+   * Returns the cached response for `url`, or undefined when there is none or the file is
+   * unreadable.
+   */
   async get(url: string): Promise<CachedResponse | undefined> {
     try {
       const parsed: unknown = JSON.parse(await readFile(this.pathFor(url), "utf8"));
@@ -50,6 +56,7 @@ export class FileResponseCache implements ResponseCache {
     }
   }
 
+  /** Saves a response for `url`. A failed write is ignored: the cache is only an optimisation. */
   async set(url: string, entry: CachedResponse): Promise<void> {
     const path = this.pathFor(url);
     // Write to a temp file, then rename, so a crash or a parallel run never
@@ -69,10 +76,12 @@ export class FileResponseCache implements ResponseCache {
 export class MemoryResponseCache implements ResponseCache {
   readonly entries = new Map<string, CachedResponse>();
 
+  /** Returns the stored response for `url`, if any. */
   get(url: string): Promise<CachedResponse | undefined> {
     return Promise.resolve(this.entries.get(url));
   }
 
+  /** Stores a response for `url` in memory. */
   set(url: string, entry: CachedResponse): Promise<void> {
     this.entries.set(url, entry);
     return Promise.resolve();

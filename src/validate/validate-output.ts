@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CanonicalCandidate, ProvenanceEntry } from "../schemas/canonical.js";
 import type { FieldConfig, ProjectionConfig } from "../schemas/config.js";
 
+/** A plain top-level field name: letters, digits and _, not starting with a digit. */
 const TOP_LEVEL_FIELD = /^[a-zA-Z_]\w*$/;
 
 /**
@@ -17,6 +18,7 @@ function canonicalSchemaFor(from: string): z.ZodType | null {
   return shape[from] ?? null;
 }
 
+/** The Zod schema for a field's declared type, before missing values are allowed for. */
 function baseSchemaForType(field: FieldConfig): z.ZodType {
   switch (field.type) {
     case "string":
@@ -38,6 +40,9 @@ function baseSchemaForType(field: FieldConfig): z.ZodType {
   }
 }
 
+/**
+ * A field's schema, allowing a missing value: optional when on_missing is "omit", null otherwise.
+ */
 function fieldSchema(
   field: FieldConfig,
   onMissing: ProjectionConfig["on_missing"],
@@ -51,6 +56,7 @@ function fieldSchema(
   return base.nullable();
 }
 
+/** Builds the Zod schema an output record must match, from the projection config. */
 export function buildOutputSchema(config: ProjectionConfig): z.ZodObject {
   const shape: Record<string, z.ZodType> = {};
 
@@ -66,6 +72,7 @@ export function buildOutputSchema(config: ProjectionConfig): z.ZodObject {
   return z.strictObject(shape);
 }
 
+/** The first problem Zod found, as one readable line. */
 function formatZodError(error: z.ZodError): string {
   const issue = error.issues[0];
   if (issue === undefined) {
@@ -76,6 +83,7 @@ function formatZodError(error: z.ZodError): string {
   return `Validation failed: ${path} — ${issue.message}`;
 }
 
+/** The validate stage: checks a projected record against the config's schema. */
 export function validateProjectedOutput(
   output: Record<string, unknown>,
   config: ProjectionConfig,

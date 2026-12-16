@@ -15,6 +15,7 @@ const RESUMES = ["ananya-iyer.pdf", "daniel-okafor.pdf", "sofia-marin.docx", "ke
 const noKeys = { llmKey: false, githubToken: false };
 const withKey = { llmKey: true, githubToken: false };
 
+/** A run request with the resume sample CSV, the named resumes and `options`. */
 function runForm(options: unknown, resumes = RESUMES): FormData {
   const form = new FormData();
   form.append("csv", new File([readFileSync("fixtures/recruiter-with-resumes.csv")], "batch.csv"));
@@ -23,11 +24,13 @@ function runForm(options: unknown, resumes = RESUMES): FormData {
   return form;
 }
 
+/** One server-sent event. */
 interface Sse {
   event: string;
   data: unknown;
 }
 
+/** Reads a streamed response into its events. */
 async function readSse(response: Response): Promise<Sse[]> {
   return (await response.text())
     .split("\n\n")
@@ -43,10 +46,12 @@ async function readSse(response: Response): Promise<Sse[]> {
     });
 }
 
+/** The LLM mode the result event reports. */
 function llmModeOf(events: Sse[]): string {
   return (events.find((e) => e.event === "result")?.data as { llmMode: string }).llmMode;
 }
 
+/** The text of every log event. */
 function notesOf(events: Sse[]): string[] {
   return events.filter((e) => e.event === "log").map((e) => (e.data as { text: string }).text);
 }
@@ -64,6 +69,7 @@ function fakeClaude() {
   return { extractor, calls };
 }
 
+/** An extractor that replays the saved LLM answers. */
 function demo() {
   return createReplayExtractor("fixtures/resume-llm-responses.json", "fixtures/resumes");
 }

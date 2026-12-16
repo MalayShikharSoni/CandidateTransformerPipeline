@@ -19,6 +19,7 @@ function ScrollManager() {
   return null;
 }
 
+/** The whole app: the nav bar and the page for the current URL. */
 export function App() {
   return (
     <div className="page">

@@ -1,3 +1,4 @@
+/** Common spellings of skills, mapped to one canonical name. */
 const SKILL_SYNONYMS: Record<string, string> = {
   js: "JavaScript",
   javascript: "JavaScript",
@@ -13,10 +14,15 @@ const SKILL_SYNONYMS: Record<string, string> = {
   postgresql: "PostgreSQL",
 };
 
+/** The lookup key for a skill: trimmed, lower case, single spaces. */
 function normalizeSkillKey(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/**
+ * Turns a skill into its canonical name ("js" becomes "JavaScript"). Unknown skills keep their own
+ * spelling.
+ */
 export function normalizeSkill(rawValue: unknown): string | null {
   if (typeof rawValue !== "string") {
     return null;

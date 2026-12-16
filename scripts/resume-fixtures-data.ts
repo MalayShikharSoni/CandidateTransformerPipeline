@@ -22,6 +22,7 @@ export interface TruthJob {
   end: string | null;
 }
 
+/** One degree as the resume states it. */
 export interface TruthSchool {
   institution: string;
   degree: string | null;
@@ -29,6 +30,7 @@ export interface TruthSchool {
   end_year: number | null;
 }
 
+/** What a fixture resume really says: the answer key the eval scores against. */
 export interface ResumeTruth {
   full_name: string | null;
   location: string | null;
@@ -38,6 +40,7 @@ export interface ResumeTruth {
   education: TruthSchool[];
 }
 
+/** How a fixture resume is laid out, and so which file type it becomes. */
 export type ResumeLayout =
   | { kind: "pdf"; lines: string[] }
   /** Drawn row by row, left cell then right cell, like a real sidebar resume. */
@@ -45,6 +48,7 @@ export type ResumeLayout =
   | { kind: "docx"; lines: string[] }
   | { kind: "text"; extension: ".txt" | ".md"; lines: string[] };
 
+/** One fixture resume: its file name, layout and answer key. */
 export interface ResumeFixture {
   /** File name without extension. */
   name: string;
@@ -52,6 +56,10 @@ export interface ResumeFixture {
   truth: ResumeTruth;
 }
 
+/**
+ * The fictional resumes used in tests, the eval and the web demo. Each layout tests something a
+ * reader must cope with.
+ */
 export const RESUME_FIXTURES: ResumeFixture[] = [
   {
     name: "ananya-iyer",
@@ -421,6 +429,7 @@ export const RESUME_FIXTURES: ResumeFixture[] = [
   },
 ];
 
+/** The fixture's file name, with the extension its layout calls for. */
 export function fixtureFileName(fixture: ResumeFixture): string {
   switch (fixture.layout.kind) {
     case "pdf":

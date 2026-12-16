@@ -10,6 +10,7 @@ import { compress } from "hono/compress";
  */
 export function serveApp(app: Hono, webDist: string): void {
   const root = relative(process.cwd(), webDist) || ".";
+  /** true for API paths, which the web app's files must not answer. */
   const isApi = (path: string) => path.startsWith("/api/");
   const assets = serveStatic({ root });
   const indexPage = serveStatic({ root, path: "index.html" });

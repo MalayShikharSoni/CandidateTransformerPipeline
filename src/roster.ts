@@ -26,14 +26,17 @@ export interface ExtraRow {
   resume_path?: string;
 }
 
+/** The CSV columns a People-table edit may change, and the fact field each one fills. */
 const EDITABLE: Record<"github_username" | "resume_path", string> = {
   github_username: "links.github_username",
   resume_path: "resume_path",
 };
 
+/** true when two names are the same apart from case and spacing. */
 const sameName = (a: string, b: string) =>
   a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
+/** The name in a CSV row, as written, or "" when the row has none. */
 function rowName(facts: RawFact[], row: number): string {
   const fact = facts.find((f) => f.rowIndex === row && f.field === "full_name");
   return typeof fact?.rawValue === "string" ? fact.rawValue : "";

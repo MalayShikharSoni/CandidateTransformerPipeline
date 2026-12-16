@@ -15,12 +15,17 @@ import { DEFAULT_CONFIG, ProjectionConfig } from "./schemas/config.js";
 
 /** Exit codes: 0 success, 1 setup error, 2 a source failed and --strict was set. */
 const EXIT_OK = 0;
+/** Exit code for a run that couldn't start: bad options, unreadable CSV or config. */
 const EXIT_SETUP_ERROR = 1;
+/** Exit code for a run that finished but had source warnings (a GitHub lookup or resume failed). */
 const EXIT_SOURCE_WARNINGS = 2;
 
+/** Where GitHub responses and LLM answers are cached between runs. */
 const DEFAULT_CACHE_DIR = ".cache";
+/** A YYYY-MM month, as --as-of expects. */
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/** The text printed by --help. */
 const HELP = `Usage: candidate-transformer --csv <path> [options]
        candidate-transformer --resume <file> [--resume <file> ...] [options]
 
@@ -55,8 +60,10 @@ Set GITHUB_TOKEN (or GH_TOKEN) in the environment or .env for 5,000 GitHub reque
 Set ANTHROPIC_API_KEY (Claude) or GROQ_API_KEY (Groq, free tier) in the
 environment or .env to use --llm; LLM_PROVIDER=anthropic|groq picks one when both are set.`;
 
+/** json: one array. ndjson: one record per line. */
 type OutputFormat = "json" | "ndjson";
 
+/** The command-line options, after parsing and checking. */
 interface CliArgs {
   help: boolean;
   csvPath?: string;
@@ -77,6 +84,7 @@ interface CliArgs {
 /** A problem with how the CLI was called or set up; reported, then exit 1. */
 class SetupError extends Error {}
 
+/** Returns `value` if it is one of `allowed`, else stops with a setup error naming the flag. */
 function oneOf<T extends string>(value: string, allowed: readonly T[], flag: string): T {
   if ((allowed as readonly string[]).includes(value)) {
     return value as T;
@@ -84,6 +92,10 @@ function oneOf<T extends string>(value: string, allowed: readonly T[], flag: str
   throw new SetupError(`${flag} must be one of: ${allowed.join(", ")} (got "${value}")`);
 }
 
+/**
+ * Parses and checks the command-line arguments. Bad input becomes a SetupError with a readable
+ * message.
+ */
 function parseCliArgs(argv: string[]): CliArgs {
   let values;
   try {
@@ -133,6 +145,10 @@ function parseCliArgs(argv: string[]): CliArgs {
   };
 }
 
+/**
+ * Loads a projection config from a JSON file and checks it, or returns the default config when none
+ * is given.
+ */
 async function loadConfig(configPath?: string): Promise<ProjectionConfig> {
   if (configPath === undefined) {
     return DEFAULT_CONFIG;
@@ -162,6 +178,7 @@ async function loadConfig(configPath?: string): Promise<ProjectionConfig> {
   return result.data;
 }
 
+/** Formats the output records as JSON or NDJSON text. */
 function formatOutput(records: OutputRecord[], format: OutputFormat): string {
   if (format === "ndjson") {
     return records.map((record) => `${JSON.stringify(record)}\n`).join("");
@@ -169,6 +186,7 @@ function formatOutput(records: OutputRecord[], format: OutputFormat): string {
   return `${JSON.stringify(records, null, 2)}\n`;
 }
 
+/** Writes the output to a file, or to stdout when no file is given. */
 async function writeOutput(text: string, outputPath?: string): Promise<void> {
   if (outputPath === undefined) {
     process.stdout.write(text);
@@ -182,6 +200,7 @@ async function writeOutput(text: string, outputPath?: string): Promise<void> {
   }
 }
 
+/** Runs the pipeline with the parsed options, writes the output and returns the exit code. */
 async function run(args: CliArgs, log: Logger): Promise<number> {
   if (args.csvPath === undefined && args.resumes.length === 0) {
     throw new SetupError("give --csv or at least one --resume. Run with --help to see the options.");
@@ -254,6 +273,9 @@ async function run(args: CliArgs, log: Logger): Promise<number> {
   return EXIT_OK;
 }
 
+/**
+ * The CLI entry point: parses arguments, runs, and turns errors into a message and an exit code.
+ */
 async function main(): Promise<number> {
   let log = createLogger("text");
   try {

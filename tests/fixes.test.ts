@@ -15,6 +15,7 @@ import { githubFixtures, requestUrl } from "./helpers.js";
 
 const fixtures = githubFixtures;
 
+/** A raw fact for row 0, with optional overrides. */
 function fact(
   field: string,
   rawValue: string,
@@ -24,6 +25,7 @@ function fact(
   return { field, rawValue, source, sourceMethod: "test", rowIndex: 0, ...extra };
 }
 
+/** A fake fetch response with a JSON body. */
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers });
 }

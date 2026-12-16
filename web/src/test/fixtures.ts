@@ -3,6 +3,7 @@ import type { RunResult } from "../lib/types";
 /** A trimmed-down real result for Ananya Iyer (fixtures/recruiter-with-resumes.csv, LLM replay). */
 export const ANANYA_ID = "a6f29f9b1ef38e167503d7c187d1d63da38908cefef9690456f49820aff8a628";
 
+/** A finished run as the API would send it, shared by the web tests. */
 export const SAMPLE_RESULT: RunResult = {
   records: [
     {

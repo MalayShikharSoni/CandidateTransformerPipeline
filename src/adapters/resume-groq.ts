@@ -11,12 +11,15 @@ import { ResumeExtraction, SYSTEM_PROMPT, type ExtractOutcome, type ResumeExtrac
  */
 
 export const GROQ_MODEL = "openai/gpt-oss-120b";
+/** Groq's OpenAI-compatible chat endpoint. */
 export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 /** Free-tier limits are per minute, so a batch can hit 429s: wait and retry. */
 const MAX_ATTEMPTS = 4;
+/** Longest wait before retrying a rate-limited Groq call. */
 const MAX_WAIT_MS = 60_000;
 
+/** The real sleep, used outside tests. */
 const realSleep: SleepFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -25,6 +28,10 @@ const realSleep: SleepFn = (ms) => new Promise((resolve) => setTimeout(resolve, 
  * the $schema tag and Zod's safe-integer bounds.
  */
 function strictSchema(): Record<string, unknown> {
+  /**
+   * Removes the JSON-schema keywords Groq's strict mode rejects ($schema, minimum, maximum), at
+   * every depth.
+   */
   const strip = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(strip);
     if (node === null || typeof node !== "object") return node;
@@ -38,22 +45,29 @@ function strictSchema(): Record<string, unknown> {
   return strip(z.toJSONSchema(ResumeExtraction)) as Record<string, unknown>;
 }
 
+/** Tells Groq to answer with JSON matching the extraction schema exactly (strict mode). */
 export const GROQ_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: { name: "resume_extraction", strict: true, schema: strictSchema() },
 } as const;
 
+/** The parts of Groq's chat-completion response that are read. */
 interface ChatCompletion {
   model?: string;
   choices?: Array<{ finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }>;
 }
 
+/**
+ * How long to wait before retry `attempt`: Groq's retry-after header if sent, else 1 s, 2 s, 4
+ * s..., capped at MAX_WAIT_MS.
+ */
 function retryDelayMs(response: Response, attempt: number): number {
   const header = Number(response.headers.get("retry-after"));
   const ms = Number.isFinite(header) && header > 0 ? header * 1000 : 2 ** attempt * 1000;
   return Math.min(ms, MAX_WAIT_MS);
 }
 
+/** The error message from a failed Groq response, or its status text when the body has none. */
 async function errorMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { error?: { message?: string } };
@@ -63,6 +77,7 @@ async function errorMessage(response: Response): Promise<string> {
   }
 }
 
+/** Settings for the Groq extractor. fetch and sleep are replaced in tests. */
 export interface GroqOptions {
   apiKey: string;
   model?: string;
@@ -70,6 +85,10 @@ export interface GroqOptions {
   sleep?: SleepFn;
 }
 
+/**
+ * Builds a ResumeExtractor that asks Groq to read a resume, retrying on rate limits. Errors come
+ * back as reasons, never thrown.
+ */
 export function createGroqExtractor(options: GroqOptions): ResumeExtractor {
   const model = options.model ?? GROQ_MODEL;
   const fetchFn = options.fetch ?? fetch;
@@ -77,6 +96,7 @@ export function createGroqExtractor(options: GroqOptions): ResumeExtractor {
   // Reasoning effort is a gpt-oss parameter; other Groq models reject it.
   const reasoning = model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {};
 
+  /** One request to Groq. Retries when rate-limited, then checks the answer against the schema. */
   async function call(text: string): Promise<ExtractOutcome> {
     const body = JSON.stringify({
       model,

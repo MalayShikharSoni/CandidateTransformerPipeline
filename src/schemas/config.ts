@@ -11,13 +11,19 @@ export const FieldConfig = z.object({
   required: z.boolean().optional().default(false),
   normalize: z.enum(["E164", "canonical", "none"]).optional().default("none"),
 });
+/** The TypeScript type of FieldConfig. */
 export type FieldConfig = z.infer<typeof FieldConfig>;
 
+/**
+ * A projection config: which output fields to emit, from which paths, and what to do with missing
+ * values.
+ */
 export const ProjectionConfig = z.object({
   fields: z.array(FieldConfig),
   include_confidence: z.boolean().default(false),
   on_missing: z.enum(["null", "omit", "error"]).default("null"),
 });
+/** The TypeScript type of ProjectionConfig. */
 export type ProjectionConfig = z.infer<typeof ProjectionConfig>;
 
 // The default config: every canonical field, no renames, confidence+provenance on,

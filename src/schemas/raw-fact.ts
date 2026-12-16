@@ -3,6 +3,7 @@ import { z } from "zod";
 // Every source the pipeline reads, in no particular order. Precedence lives in
 // merge/resolve.ts (SOURCE_PRECEDENCE).
 export const SourceName = z.enum(["csv", "resume", "github"]);
+/** The TypeScript type of SourceName. */
 export type SourceName = z.infer<typeof SourceName>;
 
 // The common intermediate shape every source gets mapped into during 'extract'.
@@ -19,6 +20,7 @@ export const RawFact = z.object({
   // column). That link is explicit evidence, so merge trusts it even if the names differ.
   rowLinked: z.boolean().optional(),
 });
+/** The TypeScript type of RawFact. */
 export type RawFact = z.infer<typeof RawFact>;
 
 // Produced by the 'normalize' stage — a RawFact plus its normalized value (or null

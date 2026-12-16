@@ -8,6 +8,7 @@ import { Workbench } from "./Workbench";
 
 const STAGES = ["ingest", "extract", "normalize", "merge", "confidence", "project", "validate", "emit"];
 
+/** One server-sent event, written as the API sends it. */
 function sse(event: string, data: unknown) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
@@ -65,6 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Renders the Workbench with an empty run store. */
 function renderBench() {
   return render(
     <MemoryRouter>

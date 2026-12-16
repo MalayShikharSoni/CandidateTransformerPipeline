@@ -33,20 +33,29 @@ import {
   type ResumeTruth,
 } from "./resume-fixtures-data.js";
 
+/** The saved LLM answers that --replay scores. */
 const RESPONSES_PATH = "fixtures/resume-llm-responses.json";
 
+/** The file of saved answers: a note on what it is, and one answer per fixture resume. */
 interface SavedResponses {
   note: string;
   responses: Record<string, { model: string; output: unknown }>;
 }
 
+/** A field the eval scores. */
 type FieldName = "full_name" | "location" | "headline" | "skills" | "experience" | "education";
+/** Every field the eval scores, in report order. */
 const FIELDS: FieldName[] = ["full_name", "location", "headline", "skills", "experience", "education"];
 
+/** A value in comparable form (see canon); null becomes "". */
 function text(value: string | null | undefined): string {
   return value === null || value === undefined ? "" : canon(value);
 }
 
+/**
+ * A date in comparable form: "present" for a current job, else YYYY-MM, else the text in canonical
+ * form.
+ */
 function dateKey(value: string | null | undefined): string {
   if (value === null || value === undefined) {
     return "";
@@ -59,6 +68,7 @@ function dateKey(value: string | null | undefined): string {
 
 /** One comparable string per item, so precision/recall is a multiset match. */
 function keysOf(truth: ResumeTruth): Record<FieldName, string[]> {
+  /** A single value as a list of zero or one comparable strings. */
   const single = (value: string | null) => (value === null ? [] : [text(value)]);
   return {
     full_name: single(truth.full_name),
@@ -99,6 +109,7 @@ function groundedAsTruth(output: ResumeExtraction, resumeText: string) {
   return { truth, dropped: grounded.droppedValues };
 }
 
+/** How many of `got` appear in `expected`, each expected item matching at most once. */
 function matchCount(expected: string[], got: string[]): number {
   const left = [...expected];
   let matched = 0;
@@ -112,10 +123,15 @@ function matchCount(expected: string[], got: string[]): number {
   return matched;
 }
 
+/** A ratio as a right-aligned percentage, or "n/a" when there is nothing to divide by. */
 function percent(numerator: number, denominator: number): string {
   return denominator === 0 ? "  n/a" : `${((100 * numerator) / denominator).toFixed(1).padStart(5)}%`;
 }
 
+/**
+ * Scores the LLM's answers against the fixtures' known truth, per field: precision, recall, and
+ * values dropped by grounding.
+ */
 async function main() {
   const args = new Set(process.argv.slice(2));
   const replay = args.has("--replay");

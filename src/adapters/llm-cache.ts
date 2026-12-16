@@ -16,11 +16,18 @@ export interface LlmCacheEntry {
   output: unknown;
 }
 
+/**
+ * Where saved LLM answers live, keyed by llmCacheKey. A file cache in real runs, memory in tests.
+ */
 export interface LlmCache {
   get(key: string): Promise<LlmCacheEntry | undefined>;
   set(key: string, entry: LlmCacheEntry): Promise<void>;
 }
 
+/**
+ * The cache key for one LLM call: a hash of the model, the prompt version and the resume text.
+ * Change any of them and the cache misses.
+ */
 export function llmCacheKey(parts: { model: string; promptVersion: string; text: string }): string {
   return createHash("sha256")
     .update(JSON.stringify([parts.model, parts.promptVersion, parts.text]))
@@ -29,12 +36,17 @@ export function llmCacheKey(parts: { model: string; promptVersion: string; text:
 
 /** One JSON file per key. Same atomic write as FileResponseCache (github-cache.ts). */
 export class FileLlmCache implements LlmCache {
+  /** Keeps the cache files in `dir`, which is created on first write. */
   constructor(private readonly dir: string) {}
 
+  /** The cache file for a key (the key is already a hash, so it is a safe file name). */
   private pathFor(key: string): string {
     return join(this.dir, `${key}.json`);
   }
 
+  /**
+   * Returns the saved answer for `key`, or undefined when there is none or the file is unreadable.
+   */
   async get(key: string): Promise<LlmCacheEntry | undefined> {
     try {
       const parsed: unknown = JSON.parse(await readFile(this.pathFor(key), "utf8"));
@@ -56,6 +68,10 @@ export class FileLlmCache implements LlmCache {
     }
   }
 
+  /**
+   * Saves an answer for `key`, writing a temp file first so a crash never leaves half a file. A
+   * failed write is ignored.
+   */
   async set(key: string, entry: LlmCacheEntry): Promise<void> {
     const path = this.pathFor(key);
     const tempPath = `${path}.${process.pid}.tmp`;
@@ -73,10 +89,12 @@ export class FileLlmCache implements LlmCache {
 export class MemoryLlmCache implements LlmCache {
   readonly entries = new Map<string, LlmCacheEntry>();
 
+  /** Returns the stored answer for `key`, if any. */
   get(key: string): Promise<LlmCacheEntry | undefined> {
     return Promise.resolve(this.entries.get(key));
   }
 
+  /** Stores an answer for `key` in memory. */
   set(key: string, entry: LlmCacheEntry): Promise<void> {
     this.entries.set(key, entry);
     return Promise.resolve();

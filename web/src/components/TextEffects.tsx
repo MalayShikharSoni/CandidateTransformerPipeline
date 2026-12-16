@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePrefersReducedMotion } from "../lib/useHealth";
 
+/** Characters shown while text is scrambled. */
 const GLYPHS = "ABCDEFGHKLMNPRSTUVXYZ0123456789#%&$";
+/** How long the unscrambling takes, in ms. */
 const DURATION = 800;
 
 /**
@@ -15,14 +17,17 @@ export function useDecrypt(text: string, { autoStart = false } = {}) {
   const frame = useRef<number | null>(null);
   const startedAt = useRef(0);
 
+  /** Cancels a running scramble. */
   const stop = useCallback(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
   }, []);
 
+  /** Starts scrambling the text, unless reduced motion is on or it is already running. */
   const start = useCallback(() => {
     if (reduce || frame.current !== null) return;
     startedAt.current = performance.now();
+    /** One animation frame: reveals more of the real text, with random characters for the rest. */
     const step = (now: number) => {
       const elapsed = now - startedAt.current;
       if (elapsed >= DURATION) {

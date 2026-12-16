@@ -9,9 +9,12 @@ import { STAGES, type RunEvent, type RunResult, type StageName } from "../lib/ty
 import { useHealth } from "../lib/useHealth";
 import "./workbench.css";
 
+/** How far one stage is in the current run. */
 type StageState = "waiting" | "running" | "done";
+/** Where the Workbench is: waiting, running, finished or failed. */
 type Phase = "idle" | "running" | "done" | "error";
 
+/** One line of the run log. */
 interface LogLine {
   id: number;
   tag: string;
@@ -19,12 +22,15 @@ interface LogLine {
   text: string;
 }
 
+/** The sample batch's resume files, loaded from /samples with the sample CSV. */
 const SAMPLE_FILES = ["ananya-iyer.pdf", "daniel-okafor.pdf", "sofia-marin.docx", "kenji-watanabe.txt"];
 
+/** Every stage set to waiting, for the start of a run. */
 function idleStages(): Record<StageName, StageState> {
   return Object.fromEntries(STAGES.map((stage) => [stage, "waiting"])) as Record<StageName, StageState>;
 }
 
+/** Makes the browser download `text` as a file called `name`. */
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
@@ -34,6 +40,7 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A box files can be dropped on or clicked to choose from. */
 function DropZone({
   label,
   accept,
@@ -48,6 +55,7 @@ function DropZone({
   children: ReactNode;
 }) {
   const [over, setOver] = useState(false);
+  /** Takes the dropped files (only the first one when the box takes one file). */
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault();
     setOver(false);
@@ -81,6 +89,10 @@ function DropZone({
   );
 }
 
+/**
+ * The Workbench page: upload a CSV and resumes, edit the People table, choose options, run, and see
+ * the results.
+ */
 export function Workbench() {
   const health = useHealth();
   const { run, save } = useRun();
@@ -120,6 +132,10 @@ export function Workbench() {
   // Real Claude runs: open servers, or a code was typed (the server checks it).
   const realLlm = llmAccess === "open" || (llmAccess === "code" && accessCode.trim() !== "");
 
+  /**
+   * Uses a new CSV: clears the table edits, reads its rows for the People table, and warns about
+   * missing columns.
+   */
   const pickCsv = async (file: File) => {
     setFormError(null);
     setEdits({});
@@ -130,6 +146,7 @@ export function Workbench() {
     if (missing.length > 0) setFormError(`This CSV is missing required column(s): ${missing.join(", ")}.`);
   };
 
+  /** Adds resume files, replacing any already uploaded under the same name. */
   const addResumes = (files: File[]) => {
     setResumes((current) => {
       const byName = new Map(current.map((file) => [uploadKey(file.name), file]));
@@ -138,8 +155,10 @@ export function Workbench() {
     });
   };
 
+  /** Loads the sample batch from /samples: the CSV and its resumes. */
   const loadSample = async () => {
     setFormError(null);
+    /** Downloads one sample file as an upload. */
     const fetchFile = async (name: string) => {
       const response = await fetch(`/samples/${name}`);
       if (!response.ok) throw new Error(`could not load sample ${name}`);
@@ -153,6 +172,7 @@ export function Workbench() {
     }
   };
 
+  /** Reads an uploaded projection config. Invalid JSON is reported and the config cleared. */
   const pickConfig = async (file: File) => {
     try {
       setConfig({ name: file.name, value: JSON.parse(await file.text()) as unknown });
@@ -163,6 +183,7 @@ export function Workbench() {
     }
   };
 
+  /** The CSV's people for the People table, or none when no CSV is loaded. */
   const csvPeople = useMemo(() => (csv === null ? [] : (preview?.people ?? [])), [csv, preview]);
 
   // Keep the People table in step with the uploads. With no CSV, each resume
@@ -223,12 +244,14 @@ export function Workbench() {
     }));
   const unnamed = added.some((person) => person.name.trim() === "");
 
+  /** Adds a line to the run log. */
   const addLog = (tag: string, text: string, tone: LogLine["tone"] = "plain") => {
     logId.current += 1;
     const id = logId.current;
     setLog((lines) => [...lines, { id, tag, text, tone }]);
   };
 
+  /** Handles one event from the run stream: updates the stages, the log or the result. */
   const onEvent = (event: RunEvent) => {
     switch (event.event) {
       case "stage":
@@ -262,6 +285,7 @@ export function Workbench() {
     }
   };
 
+  /** Checks the inputs, sends the run, and follows its event stream until the result arrives. */
   const runBatch = async () => {
     if (csv === null && extraRows.length === 0) {
       setFormError("Add a recruiter CSV, a resume, or a person first.");

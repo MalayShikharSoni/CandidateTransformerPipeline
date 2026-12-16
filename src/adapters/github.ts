@@ -4,11 +4,16 @@ import type { SourceWarning } from "./warnings.js";
 
 export type { SourceWarning } from "./warnings.js";
 
+/** Base URL of GitHub's REST endpoint for user profiles. */
 const GITHUB_USER_API = "https://api.github.com/users";
 
 /** Longest we will pause for a rate-limit retry. Longer waits are reported, not waited out. */
 const MAX_RETRY_WAIT_MS = 60_000;
 
+/**
+ * What one GitHub lookup returns: facts from the profile and repos, warnings, and how many answers
+ * came from the cache.
+ */
 export interface GitHubAdapterResult {
   facts: RawFact[];
   warnings: SourceWarning[];
@@ -16,7 +21,9 @@ export interface GitHubAdapterResult {
   cacheHits: number;
 }
 
+/** The fetch function to call GitHub with. Tests pass a fake one. */
 export type FetchFn = typeof fetch;
+/** Waits `ms` milliseconds. Tests pass one that returns at once. */
 export type SleepFn = (ms: number) => Promise<void>;
 
 /**
@@ -28,6 +35,7 @@ export class RateLimitState {
   remaining: number | null = null;
   resetAt: Date | null = null;
 
+  /** Reads GitHub's rate-limit headers from a response and remembers the budget left. */
   update(headers: Headers): void {
     const remaining = Number(headers.get("x-ratelimit-remaining") ?? Number.NaN);
     const reset = Number(headers.get("x-ratelimit-reset") ?? Number.NaN);
@@ -47,6 +55,7 @@ export class RateLimitState {
     this.resetAt = resetAt;
   }
 
+  /** true when the hourly budget is used up and has not reset yet. */
   isExhausted(now: number = Date.now()): boolean {
     return (
       this.remaining === 0 &&
@@ -56,6 +65,7 @@ export class RateLimitState {
   }
 }
 
+/** Options for one GitHub lookup. Everything is optional; tests use them to inject fakes. */
 export interface ReadGitHubFactsOptions {
   fetch?: FetchFn;
   token?: string;
@@ -69,6 +79,7 @@ export interface ReadGitHubFactsOptions {
   cache?: ResponseCache;
 }
 
+/** The parts of GitHub's user profile response that become facts. */
 interface GitHubUserProfile {
   name?: string | null;
   bio?: string | null;
@@ -78,10 +89,12 @@ interface GitHubUserProfile {
   email?: string | null;
 }
 
+/** The part of a GitHub repo that is used: its main language, which becomes a skill. */
 interface GitHubRepo {
   language?: string | null;
 }
 
+/** Everything one GitHub call needs, built once per lookup. */
 interface CallContext {
   fetchFn: FetchFn;
   headers: Record<string, string>;
@@ -90,18 +103,28 @@ interface CallContext {
   cache?: ResponseCache;
 }
 
+/**
+ * The outcome of one GitHub call: the parsed body (and whether it came from the cache) or the
+ * reason it failed.
+ */
 type CallResult =
   | { ok: true; body: unknown; fromCache: boolean }
   | { ok: false; reason: string };
 
+/** The real sleep, used outside tests. */
 const defaultSleep: SleepFn = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Trims a profile value. Empty or null becomes undefined, so it produces no fact. */
 function nonEmpty(value: string | null | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed === "" ? undefined : trimmed;
 }
 
+/**
+ * The GitHub token to use: the one passed in, else GITHUB_TOKEN or GH_TOKEN from the environment.
+ * Blank means none.
+ */
 export function resolveToken(options?: ReadGitHubFactsOptions): string | undefined {
   if (options?.token !== undefined) {
     const trimmed = options.token.trim();
@@ -112,6 +135,7 @@ export function resolveToken(options?: ReadGitHubFactsOptions): string | undefin
   return trimmed === "" ? undefined : trimmed;
 }
 
+/** Request headers for the GitHub API, with the token when there is one. */
 function buildGitHubHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -126,6 +150,9 @@ function buildGitHubHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
+/**
+ * true when GitHub refused a request because of its rate limit (429, or 403 with no budget left).
+ */
 function isRateLimited(response: Response): boolean {
   if (response.status === 429) {
     return true;
@@ -156,6 +183,10 @@ function retryWaitMs(response: Response, now: number = Date.now()): number | nul
   return null;
 }
 
+/**
+ * Turns a failed GitHub response into a message a person can act on (bad token, rate limit, no such
+ * user...).
+ */
 function describeFailure(response: Response, rateLimit: RateLimitState): string {
   const status = response.status;
 
@@ -176,6 +207,10 @@ function describeFailure(response: Response, rateLimit: RateLimitState): string 
   return `GitHub returned HTTP ${status}.`;
 }
 
+/**
+ * Sends one GET. With a cached copy it asks GitHub to answer 304 if nothing changed. Network errors
+ * are returned, not thrown.
+ */
 async function sendOnce(
   url: string,
   ctx: CallContext,
@@ -243,6 +278,10 @@ async function callGitHub(url: string, ctx: CallContext): Promise<CallResult> {
   return { ok: true, body, fromCache: notModified };
 }
 
+/**
+ * Turns a GitHub profile into raw facts: name, bio as headline, profile URL, blog, location and
+ * public email.
+ */
 function profileToFacts(profile: GitHubUserProfile, rowIndex: number): RawFact[] {
   const facts: RawFact[] = [];
 
@@ -272,6 +311,7 @@ function profileToFacts(profile: GitHubUserProfile, rowIndex: number): RawFact[]
   return facts;
 }
 
+/** Turns the user's repos into skill facts: each distinct main language, once. */
 function reposToSkillFacts(repos: GitHubRepo[], rowIndex: number): RawFact[] {
   const seen = new Set<string>();
   const facts: RawFact[] = [];
@@ -295,6 +335,10 @@ function reposToSkillFacts(repos: GitHubRepo[], rowIndex: number): RawFact[] {
   return facts;
 }
 
+/**
+ * Looks up one GitHub user (profile, then repos) and returns their facts. Failures become warnings,
+ * never exceptions.
+ */
 export async function readGitHubFacts(
   username: string,
   options?: ReadGitHubFactsOptions,
@@ -313,6 +357,7 @@ export async function readGitHubFacts(
   };
   const rowIndex = options?.callIndex ?? 0;
   const userUrl = `${GITHUB_USER_API}/${encodeURIComponent(trimmedUsername)}`;
+  /** A warning about this user's lookup. */
   const warn = (message: string): SourceWarning => ({
     source: "github",
     subject: trimmedUsername,

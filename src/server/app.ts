@@ -35,9 +35,11 @@ export interface AppDeps extends Omit<RunDeps, "extractor"> {
   now?: Clock;
 }
 
+/** Shown in the web app when the LLM runs in demo mode, with saved answers. */
 const DEMO_NOTE =
   "LLM demo: answers are replayed from saved stand-ins for the sample batch. Other resumes are read with regex only; enter an access code for real extraction.";
 
+/** The caller's IP address from the socket, or undefined when there is no socket (in tests). */
 function socketIp(c: Context): string | undefined {
   try {
     return getConnInfo(c).remote.address;
@@ -47,6 +49,10 @@ function socketIp(c: Context): string | undefined {
   }
 }
 
+/**
+ * Builds the API: health, the streamed run endpoint and the static web app, with rate limits and
+ * the LLM budget.
+ */
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const now = deps.now ?? Date.now;

@@ -3,11 +3,19 @@ import type { FieldConfig, ProjectionConfig } from "../schemas/config.js";
 import { normalizePhone } from "../normalizers/phone.js";
 import { normalizeSkill } from "../normalizers/skills.js";
 
+/**
+ * One step of a `from` path such as "experience[0].company": a property, an index, or [] for every
+ * item.
+ */
 type PathSegment =
   | { kind: "prop"; key: string }
   | { kind: "index"; index: number }
   | { kind: "wildcard" };
 
+/**
+ * Parses one dot-separated part of a path ("skills", "emails[0]", "skills[]") into steps, or an
+ * error.
+ */
 function parseToken(token: string): PathSegment[] | { error: string } {
   const propOnly = /^([a-zA-Z_]\w*)$/.exec(token);
   if (propOnly) {
@@ -30,6 +38,7 @@ function parseToken(token: string): PathSegment[] | { error: string } {
   return { error: `Invalid path segment "${token}" in from path` };
 }
 
+/** Parses a whole `from` path into steps. At most one [] is allowed. */
 export function parseFromPath(from: string): PathSegment[] | { error: string } {
   if (from.trim() === "") {
     return { error: "from path cannot be empty" };
@@ -60,6 +69,9 @@ export function parseFromPath(from: string): PathSegment[] | { error: string } {
   return segments;
 }
 
+/**
+ * The provenance fields a path refers to: for "location.city", both "location" and "location.city".
+ */
 function provenanceKeysFromSegments(segments: PathSegment[]): Set<string> {
   const propKeys = segments
     .filter((segment): segment is { kind: "prop"; key: string } => segment.kind === "prop")
@@ -72,6 +84,9 @@ function provenanceKeysFromSegments(segments: PathSegment[]): Set<string> {
   return keys;
 }
 
+/**
+ * true when a provenance entry is about one of the requested fields, or a part or parent of one.
+ */
 function provenanceEntryIncluded(
   entry: ProvenanceEntry,
   requestedKeys: Set<string>,
@@ -90,6 +105,7 @@ function provenanceEntryIncluded(
   return false;
 }
 
+/** Follows the path steps into the candidate and returns the value found, or missing: true. */
 function resolveSegments(
   current: unknown,
   segments: PathSegment[],
@@ -150,6 +166,7 @@ function resolveSegments(
   return { value: mapped, missing: false };
 }
 
+/** Applies a field's `normalize` option (e.g. E164 for phones) to one value. */
 function applySingleNormalize(
   value: unknown,
   normalize: FieldConfig["normalize"],
@@ -163,6 +180,7 @@ function applySingleNormalize(
   return value;
 }
 
+/** Applies a field's `normalize` option to its value, item by item for a list of strings. */
 function applyFieldNormalize(
   value: unknown,
   normalize: FieldConfig["normalize"],
@@ -183,6 +201,10 @@ function applyFieldNormalize(
   return value;
 }
 
+/**
+ * Checks a value against the field's declared type, converting where that is safe. ok is false when
+ * it doesn't fit.
+ */
 function coerceToType(
   value: unknown,
   type: FieldConfig["type"],
@@ -251,10 +273,15 @@ function coerceToType(
   }
 }
 
+/** true for an object that isn't null or an array. */
 function isPlainObject(value: unknown): boolean {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * The project stage: builds one output record from a candidate following the config, or explains
+ * why it can't.
+ */
 export function projectCandidate(
   candidate: CanonicalCandidate,
   config: ProjectionConfig,

@@ -15,6 +15,7 @@ const customConfig = ProjectionConfig.parse(
   JSON.parse(readFileSync("fixtures/custom-config.json", "utf8")),
 );
 
+/** A fake GitHub that answers with the saved full profile. */
 const mockGitHub: PipelineOptions["fetch"] = async (url) => {
   const body = requestUrl(url).includes("/repos")
     ? githubFixtures.full_profile_repos
@@ -22,6 +23,7 @@ const mockGitHub: PipelineOptions["fetch"] = async (url) => {
   return new Response(JSON.stringify(body), { status: 200 });
 };
 
+/** Runs the pipeline on the original sample CSV and returns its records. */
 async function runOnSample(config: ProjectionConfig) {
   const result = await runPipeline({
     csvPath: "fixtures/recruiter.csv",

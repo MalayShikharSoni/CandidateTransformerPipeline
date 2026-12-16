@@ -14,6 +14,7 @@ import { DEFAULT_CONFIG, type ProjectionConfig } from "../src/schemas/config.js"
 import type { RawFact } from "../src/schemas/raw-fact.js";
 import { githubFixtures, requestUrl } from "./helpers.js";
 
+/** Writes `contents` to a CSV in a new temp folder and returns its path. */
 function writeCsv(contents: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cdt-edge-"));
   const path = join(dir, "input.csv");
@@ -23,10 +24,12 @@ function writeCsv(contents: string): string {
 
 const HEADER = "name,email,phone,current_company,title,github_username";
 
+/** A fake fetch response with a JSON (or text) body. */
 function respond(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
 }
 
+/** A CSV fact for row `rowIndex`. */
 function csvFact(field: string, rawValue: string, rowIndex: number): RawFact {
   return { field, rawValue, source: "csv", sourceMethod: "test", rowIndex };
 }

@@ -5,9 +5,11 @@ import { RESUME_MODEL, SYSTEM_PROMPT } from "../src/adapters/resume-llm.js";
 
 const OUTPUT = { full_name: null, location: null, headline: null, skills: ["Go"], experience: [], education: [] };
 
+/** A fake response with a JSON body. */
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
+/** A fake Groq answer whose message is `content`. */
 const completion = (content: string, finish = "stop") =>
   json(200, { model: GROQ_MODEL, choices: [{ finish_reason: finish, message: { content } }] });
 
@@ -23,6 +25,7 @@ function stubFetch(...responses: Response[]) {
   return { fetchFn, seen };
 }
 
+/** A sleep that returns at once, so retry tests don't wait. */
 const noSleep = async () => {};
 
 describe("createGroqExtractor", () => {

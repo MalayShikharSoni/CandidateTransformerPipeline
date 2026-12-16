@@ -3,13 +3,18 @@ import {
   type CountryCode,
 } from "libphonenumber-js";
 
+/** Country assumed for phone numbers written without a country code. */
 export const DEFAULT_PHONE_COUNTRY: CountryCode = "IN";
 
+/** Options for normalizePhone. */
 export interface NormalizePhoneOptions {
   /** Used when the input has no country calling code. Defaults to IN (sample data). */
   defaultCountry?: CountryCode;
 }
 
+/**
+ * Turns a phone number into E.164 form (e.g. +919876543210), or null if it isn't a valid number.
+ */
 export function normalizePhone(
   rawValue: unknown,
   options?: NormalizePhoneOptions,

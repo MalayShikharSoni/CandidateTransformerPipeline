@@ -14,10 +14,12 @@ function replayExtractor(): Promise<ResumeExtractor> {
   return createReplayExtractor("fixtures/resume-llm-responses.json", "fixtures/resumes");
 }
 
+/** A fixture file as an upload, optionally under another name. */
 function file(path: string, name = path.split("/").pop() ?? path): File {
   return new File([readFileSync(path)], name);
 }
 
+/** A run request with a CSV, the named resumes and `options`. */
 function runForm(options: unknown, resumes = RESUMES, csv = "fixtures/recruiter-with-resumes.csv"): FormData {
   const form = new FormData();
   form.append("csv", file(csv));
@@ -26,11 +28,13 @@ function runForm(options: unknown, resumes = RESUMES, csv = "fixtures/recruiter-
   return form;
 }
 
+/** One server-sent event. */
 interface Sse {
   event: string;
   data: unknown;
 }
 
+/** Reads a streamed response into its events. */
 async function readSse(response: Response): Promise<Sse[]> {
   const text = await response.text();
   return text

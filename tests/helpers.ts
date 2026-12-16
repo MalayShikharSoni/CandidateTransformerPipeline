@@ -8,6 +8,7 @@ export interface GitHubFixtures {
   full_profile_repos: Array<{ name: string; language: string | null }>;
 }
 
+/** The saved GitHub responses in fixtures/github-responses.json. */
 export const githubFixtures = JSON.parse(
   readFileSync("fixtures/github-responses.json", "utf8"),
 ) as GitHubFixtures;
@@ -35,8 +36,13 @@ export const LINKED_GITHUB_PROFILE = {
   company: null,
 };
 
+/**
+ * A fake GitHub with no network: it knows one user, LINKED_GITHUB_PROFILE, and answers 404 for
+ * anyone else.
+ */
 export const offlineGitHub = ((input: string | URL | Request) => {
   const url = requestUrl(input);
+  /** A fake response with a JSON body. */
   const json = (body: unknown, status = 200) =>
     Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
   if (url.startsWith("https://api.github.com/users/linked-dev/repos")) {

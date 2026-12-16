@@ -2,13 +2,18 @@
 // "Present" / "current" / "now" return null: an open-ended role has no end date.
 
 const YYYY_MM = /^(\d{4})-(0[1-9]|1[0-2])$/;
+/** 2021-03-15 */
 const YYYY_MM_DD = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** 2021/03 */
 const YYYY_SLASH_MM = /^(\d{4})\/(0[1-9]|1[0-2])$/;
+/** 03/2021 */
 const MM_SLASH_YYYY = /^(0[1-9]|1[0-2])\/(\d{4})$/;
+/** 2021 (a year alone, read as January) */
 const YYYY_ONLY = /^(\d{4})$/;
 // "Jan 2021", "January 2021", "Jan. 2021", "Sept, 2021", "Mar-2021"
 const MONTH_NAME_YYYY = /^([a-z]+)\.?[\s,\-/]*(\d{4})$/;
 
+/** Month names and abbreviations, mapped to month numbers. */
 const MONTHS: Readonly<Record<string, number>> = {
   jan: 1, january: 1,
   feb: 2, february: 2,
@@ -33,6 +38,7 @@ export function isPresentWord(rawValue: unknown): boolean {
   return lower === "present" || lower === "current" || lower === "now";
 }
 
+/** true when the year, month and day form a real date (no 31 February). */
 function isValidCalendarDate(year: number, month: number, day: number): boolean {
   const date = new Date(Date.UTC(year, month - 1, day));
   return (
@@ -42,6 +48,7 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
   );
 }
 
+/** Formats a year and month as YYYY-MM, or null for a month outside 1-12. */
 function toYearMonth(year: number, month: number): string | null {
   if (month < 1 || month > 12) {
     return null;
@@ -49,6 +56,7 @@ function toYearMonth(year: number, month: number): string | null {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
+/** Turns a date written in any supported form into YYYY-MM. Returns null if it can't be read. */
 export function normalizeDate(rawValue: unknown): string | null {
   if (typeof rawValue !== "string") {
     return null;

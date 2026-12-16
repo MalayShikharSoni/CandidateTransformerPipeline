@@ -8,6 +8,7 @@ import { Profile } from "./Profile";
 
 afterEach(cleanup);
 
+/** Renders the Profile page at `path`, with `run` as the stored run. */
 function renderProfile(path: string, run: StoredRun | null) {
   return render(
     <MemoryRouter initialEntries={[path]}>

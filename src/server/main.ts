@@ -26,16 +26,25 @@ const { values: args } = parseArgs({
   strict: false,
 });
 
+/** The environment variables the server is configured with. */
 const env = process.env;
+/** true when running in production (on Render). */
 const production = env.NODE_ENV === "production";
+/**
+ * Reads a number from an environment variable, or uses `fallback` when it is unset or not a number.
+ */
 const number = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
   return value !== undefined && value.trim() !== "" && Number.isFinite(parsed) ? parsed : fallback;
 };
 
+/** The LLM chosen from the environment's API keys, if any. */
 const llm = extractorFromEnv(env);
+/** true when an LLM API key is set. */
 const llmKey = llm !== undefined;
+/** Demo mode: LLM answers are replayed from saved stand-ins instead of calling a model. */
 const demo = env.LLM_DEMO === "1" || env.REPLAY_LLM === "1" || args.replay === true;
+/** The code that unlocks real LLM runs, if one is set. */
 const accessCode = (env.ACCESS_CODE ?? "").trim() || undefined;
 // The container user can't write to /app, so production caches go to /tmp.
 const cacheDir = env.CACHE_DIR ?? (production ? join(tmpdir(), "canonverge-cache") : ".cache");
@@ -44,6 +53,7 @@ if (llmKey && !accessCode && production) {
   console.warn(`An LLM key (${llm.label}) is set without ACCESS_CODE: anyone can trigger LLM runs (up to LLM_DAILY_CAP).`);
 }
 
+/** The API app, configured from the environment. */
 const app = createApp({
   env: { llmKey, llmProvider: llm?.label, githubToken: resolveToken() !== undefined },
   extractor: llm?.extractor,
@@ -68,7 +78,9 @@ if (existsSync(webDist)) {
   console.warn("web/dist not found: serving the API only. Run `npm run build` for the pages.");
 }
 
+/** The port to listen on: --port, else PORT, else 8787. */
 const port = Number(typeof args.port === "string" ? args.port : (env.PORT ?? 8787));
+/** The running HTTP server, kept so it can be closed on shutdown. */
 const server = serve({ fetch: app.fetch, port }, (info) => {
   console.log(
     `CanonVerge listening on http://localhost:${info.port} (LLM: ${llm ? `${llm.label}, ${accessCode ? "access code" : "open"}` : "off"}${demo ? ", demo on" : ""})`,

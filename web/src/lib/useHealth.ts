@@ -17,6 +17,7 @@ export function useHealth(): Health | null {
   return health;
 }
 
+/** true when the user asked their system for less motion; animations then stay still. */
 export function usePrefersReducedMotion(): boolean {
   const query = "(prefers-reduced-motion: reduce)";
   const [reduce, setReduce] = useState(() =>
@@ -28,6 +29,7 @@ export function usePrefersReducedMotion(): boolean {
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const media = window.matchMedia(query);
+    /** Follows changes to the system setting while the page is open. */
     const onChange = () => setReduce(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);

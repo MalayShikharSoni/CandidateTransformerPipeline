@@ -28,10 +28,12 @@ const candidate: CanonicalCandidate = {
   overall_confidence: 0.8,
 };
 
+/** A field config with defaults for the options a test doesn't care about. */
 function field(overrides: Partial<FieldConfig> & Pick<FieldConfig, "path" | "from" | "type">): FieldConfig {
   return { required: false, normalize: "none", ...overrides };
 }
 
+/** A projection config with defaults for the options a test doesn't care about. */
 function config(fields: FieldConfig[], extra: Partial<ProjectionConfig> = {}): ProjectionConfig {
   return { fields, include_confidence: false, on_missing: "null", ...extra };
 }

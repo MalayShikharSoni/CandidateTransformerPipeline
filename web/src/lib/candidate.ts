@@ -14,6 +14,7 @@ export const PROFILE_FIELDS = [
   "education",
 ] as const;
 
+/** true when an output record is a candidate (not an error) with the fields the pages need. */
 export function isCandidate(record: OutputRecord): record is Candidate & Record<string, unknown> {
   return (
     !("error" in record) &&
@@ -23,6 +24,7 @@ export function isCandidate(record: OutputRecord): record is Candidate & Record<
   );
 }
 
+/** true when a value is filled: not empty, and for lists and objects, with something in them. */
 function hasValue(value: unknown): boolean {
   if (value === null || value === undefined || value === "") return false;
   if (Array.isArray(value)) return value.length > 0;
@@ -30,6 +32,7 @@ function hasValue(value: unknown): boolean {
   return true;
 }
 
+/** How many of the profile's fields are filled. */
 export function coverage(candidate: Candidate): { filled: number; total: number } {
   const record = candidate as unknown as Record<string, unknown>;
   return {
@@ -38,6 +41,7 @@ export function coverage(candidate: Candidate): { filled: number; total: number 
   };
 }
 
+/** The sources that gave this candidate at least one value. */
 export function sourcesOf(candidate: Candidate): Set<SourceName> {
   return new Set((candidate.provenance ?? []).map((entry) => entry.source));
 }
@@ -52,6 +56,7 @@ export function sourceLetters(candidate: Candidate): string {
   ].join(" ");
 }
 
+/** A confidence as a text bar ("███░░"), or dots when there is none. */
 export function meter(value: number | null | undefined, width = 10): string {
   if (value === null || value === undefined) return "·".repeat(width);
   const on = Math.max(0, Math.min(width, Math.round(value * width)));
@@ -65,11 +70,13 @@ export function provenanceFor(candidate: Candidate, field: string): ProvenanceEn
   );
 }
 
+/** A YYYY-MM date as a count of months, so two dates can be subtracted. */
 export function monthIndex(yearMonth: string): number {
   const [year, month] = yearMonth.split("-").map(Number);
   return year * 12 + (month - 1);
 }
 
+/** This month as YYYY-MM. */
 export function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }

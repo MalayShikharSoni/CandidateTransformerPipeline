@@ -18,9 +18,12 @@ import type { FetchFn } from "../src/adapters/github.js";
 import { runPipeline } from "../src/pipeline.js";
 import { DEFAULT_CONFIG } from "../src/schemas/config.js";
 
+/** Row counts measured when no sizes are given on the command line. */
 const DEFAULT_SIZES = [1_000, 10_000, 50_000];
+/** Share of generated rows that name a GitHub username. */
 const SHARE_WITH_GITHUB = 0.2; // 20% of rows name a GitHub username
 
+/** The result of one benchmark run. */
 interface Measurement {
   rows: number;
   githubUsernames: number;
@@ -38,6 +41,10 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+/**
+ * Generates a CSV of `rows` fake candidates. The random numbers are seeded, so every run gets the
+ * same file.
+ */
 function generateCsv(rows: number): string {
   const random = seededRandom(42);
   const companies = ["Acme Corp", "Globex", "Initech", "Umbrella", "Hooli"];
@@ -67,6 +74,10 @@ function generateCsv(rows: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * A fake GitHub that answers every request at once with the same profile, so only the pipeline is
+ * timed.
+ */
 const mockGitHub: FetchFn = (input) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const body = url.includes("/repos")
@@ -75,6 +86,7 @@ const mockGitHub: FetchFn = (input) => {
   return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 };
 
+/** Runs the pipeline once on a generated CSV and measures time, candidates and peak memory. */
 async function measureOnce(rows: number): Promise<Measurement> {
   const dir = mkdtempSync(join(tmpdir(), "cdt-bench-"));
   const csvPath = join(dir, "candidates.csv");
@@ -98,6 +110,7 @@ async function measureOnce(rows: number): Promise<Measurement> {
   };
 }
 
+/** Runs one measurement in a fresh Node process, so each size starts with clean memory. */
 function runInChild(rows: number): Measurement {
   const script = fileURLToPath(import.meta.url);
   const child = spawnSync(process.execPath, [...process.execArgv, script, "--child", String(rows)], {
@@ -109,6 +122,7 @@ function runInChild(rows: number): Measurement {
   return JSON.parse(child.stdout) as Measurement;
 }
 
+/** Prints the results as a Markdown table. */
 function printTable(results: Measurement[]): void {
   console.log("| CSV rows | GitHub users | Candidates out | Time | Rows/sec | Peak memory |");
   console.log("|---:|---:|---:|---:|---:|---:|");
@@ -120,6 +134,10 @@ function printTable(results: Measurement[]): void {
   }
 }
 
+/**
+ * Measures each size in its own child process and prints the table. With --child, does one
+ * measurement instead.
+ */
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
 

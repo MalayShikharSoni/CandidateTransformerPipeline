@@ -7,6 +7,7 @@ import {
 import { normalizePhone } from "./phone.js";
 import { normalizeSkill } from "./skills.js";
 
+/** A function that cleans one raw value, returning null when it can't. */
 type FieldNormalizer = (rawValue: unknown) => string | null;
 
 /** Fields that run a dedicated normalizer. */
@@ -35,6 +36,7 @@ const PASSTHROUGH_FIELDS: ReadonlySet<string> = new Set([
   "experience.title",
 ]);
 
+/** Cleans one fact with the normalizer for its field, recording whether that worked. */
 function normalizeFact(fact: RawFact): NormalizedFact {
   // An entry keeps its cleaned value even when one of its dates failed to parse;
   // normalizationSucceeded=false then halves its confidence, as for any field.
@@ -70,6 +72,7 @@ function normalizeFact(fact: RawFact): NormalizedFact {
   };
 }
 
+/** The normalize stage: cleans every fact. */
 export function normalizeFacts(facts: RawFact[]): NormalizedFact[] {
   return facts.map(normalizeFact);
 }

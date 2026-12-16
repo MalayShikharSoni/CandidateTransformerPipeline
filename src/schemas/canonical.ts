@@ -11,22 +11,28 @@ export const ProvenanceMethod = z.enum([
   "llm_extracted", // value was pulled from resume text by the LLM and passed the grounding check
   "derived", // value was computed from other resolved fields (years_experience)
 ]);
+/** The TypeScript type of ProvenanceMethod. */
 export type ProvenanceMethod = z.infer<typeof ProvenanceMethod>;
 
+/** Where one field's value came from: the source and how it was found. */
 export const ProvenanceEntry = z.object({
   field: z.string(),
   source: SourceName,
   method: ProvenanceMethod,
 });
+/** The TypeScript type of ProvenanceEntry. */
 export type ProvenanceEntry = z.infer<typeof ProvenanceEntry>;
 
+/** One skill of a candidate, with its confidence and every source that listed it. */
 export const Skill = z.object({
   name: z.string(), // canonical skill name
   confidence: z.number().min(0).max(1),
   sources: z.array(SourceName),
 });
+/** The TypeScript type of Skill. */
 export type Skill = z.infer<typeof Skill>;
 
+/** One job of a candidate. Dates are YYYY-MM; an end of null means a current job. */
 export const ExperienceEntry = z.object({
   company: z.string(),
   title: z.string(),
@@ -34,14 +40,17 @@ export const ExperienceEntry = z.object({
   end: z.string().nullable(), // YYYY-MM, null = current
   summary: z.string().nullable(),
 });
+/** The TypeScript type of ExperienceEntry. */
 export type ExperienceEntry = z.infer<typeof ExperienceEntry>;
 
+/** One degree of a candidate. */
 export const EducationEntry = z.object({
   institution: z.string(),
   degree: z.string(),
   field: z.string(),
   end_year: z.number().nullable(),
 });
+/** The TypeScript type of EducationEntry. */
 export type EducationEntry = z.infer<typeof EducationEntry>;
 
 // The canonical candidate profile — internal representation, never returned directly.
@@ -70,4 +79,5 @@ export const CanonicalCandidate = z.object({
   provenance: z.array(ProvenanceEntry),
   overall_confidence: z.number().min(0).max(1),
 });
+/** The TypeScript type of CanonicalCandidate. */
 export type CanonicalCandidate = z.infer<typeof CanonicalCandidate>;

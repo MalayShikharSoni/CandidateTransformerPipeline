@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import type { NormalizedFact } from "../schemas/raw-fact.js";
 
+/**
+ * One candidate's facts, gathered from every source, with the key that grouped them and the id made
+ * from it.
+ */
 export interface CandidateFactGroup {
   /** sha256(matchKey) — deterministic for a given matchKey string */
   candidateId: string;
@@ -9,14 +13,17 @@ export interface CandidateFactGroup {
   facts: NormalizedFact[];
 }
 
+/** Facts from the same source and row belong together: "csv:0", "github:0", "resume:2"... */
 function bundleKey(fact: NormalizedFact): string {
   return `${fact.source}:${fact.rowIndex}`;
 }
 
+/** Lower case, trimmed, single spaces, so "Ananya  Iyer" and "ananya iyer" compare equal. */
 function normalizeKeyPart(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** The first valid value of `field` among these facts, or undefined. */
 function getStringValue(facts: NormalizedFact[], field: string): string | undefined {
   for (const fact of facts) {
     if (fact.field !== field) {
@@ -44,11 +51,16 @@ function getStringValue(facts: NormalizedFact[], field: string): string | undefi
   return undefined;
 }
 
+/** The person's name in comparable form, or undefined when there is none. */
 function normalizedName(facts: NormalizedFact[]): string | undefined {
   const name = getStringValue(facts, "full_name");
   return name === undefined ? undefined : normalizeKeyPart(name);
 }
 
+/**
+ * The key that says who these facts are about: the email if there is exactly one, else name +
+ * company, else null (more than one email, or not enough to tell).
+ */
 export function computeMatchKey(facts: NormalizedFact[]): string | null {
   const emails = facts
     .filter((fact) => fact.field === "emails")
@@ -83,6 +95,7 @@ export function computeMatchKey(facts: NormalizedFact[]): string | null {
   return null;
 }
 
+/** Splits the facts into bundles, one per source and row (see bundleKey). */
 function provisionalBundles(facts: NormalizedFact[]): NormalizedFact[][] {
   const byKey = new Map<string, NormalizedFact[]>();
 
@@ -99,10 +112,18 @@ function provisionalBundles(facts: NormalizedFact[]): NormalizedFact[][] {
   return [...byKey.values()];
 }
 
+/**
+ * true when the CSV row itself named this source (a github_username or resume_path), so it is the
+ * same person.
+ */
 function isRowLinked(partnerFacts: NormalizedFact[]): boolean {
   return partnerFacts.some((fact) => fact.rowLinked === true);
 }
 
+/**
+ * Whether a GitHub or resume bundle may join a CSV row: always when the row linked it, otherwise
+ * only when nothing contradicts the row.
+ */
 function canUnionCrossSource(
   csvFacts: NormalizedFact[],
   partnerFacts: NormalizedFact[],
@@ -140,6 +161,10 @@ function canUnionCrossSource(
   return true;
 }
 
+/**
+ * Joins each CSV row's bundle with the GitHub and resume bundles read for that row, where
+ * canUnionCrossSource allows it.
+ */
 function unionCrossSource(bundles: NormalizedFact[][]): NormalizedFact[][] {
   const csvBundles = bundles.filter((bundle) => bundle[0]?.source === "csv");
 
@@ -183,6 +208,10 @@ function unionCrossSource(bundles: NormalizedFact[][]): NormalizedFact[][] {
   return result;
 }
 
+/**
+ * A key for facts that identify no one: a fingerprint of the facts themselves, so the same input
+ * always gives the same key.
+ */
 function standaloneMatchKey(facts: NormalizedFact[]): string {
   const fingerprint = facts
     .map((fact) =>
@@ -200,6 +229,7 @@ function standaloneMatchKey(facts: NormalizedFact[]): string {
   return `standalone:${fingerprintHash}`;
 }
 
+/** The candidate id: the SHA-256 of the match key, so the same person always gets the same id. */
 function candidateIdFromMatchKey(matchKey: string): string {
   return createHash("sha256").update(matchKey).digest("hex");
 }
@@ -216,6 +246,10 @@ function resolveMatchKey(facts: NormalizedFact[]): string {
   return computeMatchKey(anchor) ?? computeMatchKey(facts) ?? standaloneMatchKey(anchor);
 }
 
+/**
+ * The grouping half of merge: bundles facts by source and row, joins linked bundles, then merges
+ * bundles that share a match key.
+ */
 export function groupFactsByCandidate(
   facts: NormalizedFact[],
 ): CandidateFactGroup[] {

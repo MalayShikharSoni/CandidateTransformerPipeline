@@ -8,6 +8,10 @@ import type { PipelineStats } from "./pipeline.js";
  */
 export type LogFormat = "text" | "json";
 
+/**
+ * Where the CLI's messages for people go: notes, source warnings, errors and the end-of-run
+ * summary.
+ */
 export interface Logger {
   note(message: string): void;
   warning(warning: SourceWarning): void;
@@ -15,16 +19,23 @@ export interface Logger {
   summary(stats: PipelineStats, durationMs: number): void;
 }
 
+/** Writes one line of log output. */
 type WriteLine = (line: string) => void;
 
+/** Writes a line to stderr, so stdout carries only the JSON output. */
 const toStderr: WriteLine = (line) => {
   process.stderr.write(`${line}\n`);
 };
 
+/** "1 row", "2 rows": a count with the word in singular or plural. */
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/**
+ * The one-line summary printed after a run: rows, candidates, errors, GitHub and resume counts, and
+ * time taken.
+ */
 function textSummary(stats: PipelineStats, durationMs: number): string {
   const parts = [
     `${plural(stats.csvRows, "CSV row")} -> ${plural(stats.candidates, "candidate")} (${plural(stats.candidateErrors, "error")})`,
@@ -47,8 +58,10 @@ function textSummary(stats: PipelineStats, durationMs: number): string {
   return `summary: ${parts.join(" | ")}`;
 }
 
+/** Builds a logger that writes plain text, or one JSON object per line when `format` is "json". */
 export function createLogger(format: LogFormat, write: WriteLine = toStderr): Logger {
   if (format === "json") {
+    /** Writes one log record as a line of JSON. */
     const emit = (record: Record<string, unknown>) => write(JSON.stringify(record));
     return {
       note: (message) => emit({ level: "info", event: "note", message }),

@@ -12,6 +12,10 @@ export interface CsvPerson {
   resume: string;
 }
 
+/**
+ * What the browser reads from a CSV before running: its columns, row count, resume paths and one
+ * entry per person.
+ */
 export interface CsvPreview {
   columns: string[];
   rows: number;
@@ -27,6 +31,7 @@ function parseRecords(text: string): string[][] {
   let quoted = false;
   let sawContent = false;
 
+  /** Finishes the current line: keeps it unless it was empty, then starts a new one. */
   const endRecord = () => {
     record.push(cell.trim());
     if (sawContent) records.push(record);
@@ -67,12 +72,14 @@ function parseRecords(text: string): string[][] {
   return records;
 }
 
+/** Reads a CSV in the browser, the way the server will, so the People table can show its rows. */
 export function previewCsv(text: string): CsvPreview {
   // Drop a byte-order mark (U+FEFF), like csv-parse does.
   const records = parseRecords(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   if (records.length === 0) return { columns: [], rows: 0, resumePaths: [], people: [] };
 
   const [columns, ...rows] = records;
+  /** The value in `column` for this row, or "" when the CSV has no such column. */
   const at = (row: string[], column: string) => {
     const index = columns.indexOf(column);
     return index === -1 ? "" : (row[index] ?? "");
@@ -96,4 +103,5 @@ export function uploadKey(path: string): string {
   return name.replace(/[^A-Za-z0-9._-]/g, "_").toLowerCase();
 }
 
+/** Columns the server requires. The Workbench warns before running if one is missing. */
 export const REQUIRED_COLUMNS = ["name", "email", "phone", "current_company", "title"];

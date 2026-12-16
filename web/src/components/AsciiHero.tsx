@@ -3,9 +3,13 @@ import { portrait } from "../art/portrait";
 import { usePrefersReducedMotion } from "../lib/useHealth";
 import "./ascii-hero.css";
 
+/** Width of the hero stage in px, at full size. */
 const STAGE_W = 620;
+/** Height of the hero stage in px, at full size. */
 const STAGE_H = 640;
+/** Time between animation frames, in ms. */
 const TICK_MS = 140;
+/** Where the lines point when the mouse is not over the stage. */
 const REST = { x: 310, y: 250 };
 
 /**
@@ -41,15 +45,18 @@ export function AsciiHero() {
   useEffect(() => {
     if (reduce || !visible) return;
     let timer: number | undefined;
+    /** Starts the animation, if the tab is visible and it isn't running already. */
     const run = () => {
       if (timer === undefined && document.visibilityState === "visible") {
         timer = window.setInterval(() => setTick((t) => t + 1), TICK_MS);
       }
     };
+    /** Stops the animation. */
     const pause = () => {
       window.clearInterval(timer);
       timer = undefined;
     };
+    /** Pauses the animation while the tab is hidden and resumes it when the tab is shown. */
     const onVisibility = () => (document.visibilityState === "visible" ? run() : pause());
     run();
     document.addEventListener("visibilitychange", onVisibility);
@@ -59,6 +66,7 @@ export function AsciiHero() {
     };
   }, [reduce, visible]);
 
+  /** Follows the mouse, in stage coordinates (undoing the stage's scaling). */
   const onMove = (event: MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setCursor({

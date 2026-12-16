@@ -14,6 +14,7 @@ B.Tech in Computer Science, Indian Institute of Technology Madras, 2018
 SKILLS
 Go, Java, PostgreSQL`;
 
+/** An LLM answer with every field empty except the ones given. */
 function extraction(overrides: Partial<ResumeExtraction>): ResumeExtraction {
   return { full_name: null, location: null, headline: null, skills: [], experience: [], education: [], ...overrides };
 }

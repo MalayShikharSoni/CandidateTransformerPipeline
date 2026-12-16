@@ -12,14 +12,21 @@ import { Document, Packer, Paragraph, TextRun } from "docx";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { fixtureFileName, RESUME_FIXTURES, type ResumeLayout } from "./resume-fixtures-data.js";
 
+/** Where the generated resumes go. */
 const OUT_DIR = "fixtures/resumes";
+/** Where each resume's answer key (its truth) goes, as JSON. */
 const LABEL_DIR = join(OUT_DIR, "labels");
 
+/** US Letter page size, in PDF points. */
 const PAGE = { width: 612, height: 792 };
+/** Text size in the PDFs, in points. */
 const FONT_SIZE = 10;
+/** Distance between lines in the PDFs, in points. */
 const LINE_HEIGHT = 15;
+/** Page margin in the PDFs, in points. */
 const MARGIN = 50;
 
+/** Draws a one- or two-column PDF resume. Fixed metadata keeps the file identical every time. */
 async function renderPdf(layout: Extract<ResumeLayout, { kind: "pdf" | "pdf-two-column" }>) {
   const pdf = await PDFDocument.create();
   // Fixed metadata so regenerating gives byte-identical files.
@@ -29,6 +36,7 @@ async function renderPdf(layout: Extract<ResumeLayout, { kind: "pdf" | "pdf-two-
   pdf.setCreator("make-resume-fixtures");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const page = pdf.addPage([PAGE.width, PAGE.height]);
+  /** Writes one line of text at `x` on text row `row`, skipping empty lines. */
   const draw = (text: string, x: number, row: number) => {
     if (text !== "") {
       page.drawText(text, { x, y: PAGE.height - MARGIN - row * LINE_HEIGHT, size: FONT_SIZE, font });
@@ -50,6 +58,7 @@ async function renderPdf(layout: Extract<ResumeLayout, { kind: "pdf" | "pdf-two-
   return Buffer.from(await pdf.save());
 }
 
+/** Writes the lines as a Word document, one paragraph per line. */
 async function renderDocx(lines: string[]) {
   const doc = new Document({
     creator: "make-resume-fixtures",
@@ -58,6 +67,7 @@ async function renderDocx(lines: string[]) {
   return Packer.toBuffer(doc);
 }
 
+/** Writes every fixture resume and its answer key. */
 async function main() {
   mkdirSync(LABEL_DIR, { recursive: true });
 

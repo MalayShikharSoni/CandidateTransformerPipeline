@@ -13,7 +13,9 @@ import { useRun } from "../lib/runStore";
 import type { Candidate, SourceName } from "../lib/types";
 import "./profile.css";
 
+/** How each source is named on the page. */
 const SOURCE_LABEL: Record<SourceName, string> = { csv: "CSV", resume: "RESUME", github: "GITHUB" };
+/** The order sources are listed in. */
 const SOURCE_ORDER: SourceName[] = ["csv", "resume", "github"];
 
 // Fields shown on the source map and in the table, in reading order.
@@ -32,6 +34,7 @@ const MAP_FIELDS = [
   "years_experience",
 ] as const;
 
+/** The round confidence dial: 60 ticks, lit up to the candidate's overall confidence. */
 function Dial({ value }: { value: number }) {
   const ticks = Array.from({ length: 60 }, (_, i) => {
     const angle = ((-90 + i * 6) * Math.PI) / 180;
@@ -62,10 +65,12 @@ function Dial({ value }: { value: number }) {
   );
 }
 
+/** A label and value that copies the value to the clipboard when clicked. */
 function CopyChip({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  /** Copies the value and shows "copied" for a moment. */
   const copy = () => {
     navigator.clipboard?.writeText(value).catch(() => undefined);
     setCopied(true);
@@ -79,6 +84,7 @@ function CopyChip({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The source map: lines from each source to the fields it filled. */
 function SourceMap({ candidate }: { candidate: Candidate }) {
   const rowH = 31;
   const top = 20;
@@ -155,6 +161,7 @@ function SourceMap({ candidate }: { candidate: Candidate }) {
   );
 }
 
+/** The experience timeline: one bar per dated job, with undated jobs listed below. */
 function Timeline({ candidate, asOf }: { candidate: Candidate; asOf: string }) {
   const [selected, setSelected] = useState(0);
   const dated = candidate.experience
@@ -188,6 +195,7 @@ function Timeline({ candidate, asOf }: { candidate: Candidate; asOf: string }) {
   const firstYear = Math.floor(Math.min(...dated.map(({ job }) => monthIndex(job.start!))) / 12);
   const lastYear = Math.floor(end / 12) + 1;
   const span = (lastYear - firstYear) * 12;
+  /** A month's position along the timeline, as a percentage of its width. */
   const pct = (month: number) => ((month - firstYear * 12) / span) * 100;
 
   // Greedy lanes so overlapping jobs stack instead of covering each other.
@@ -253,6 +261,7 @@ function Timeline({ candidate, asOf }: { candidate: Candidate; asOf: string }) {
   );
 }
 
+/** A field's value as one line of text for the profile table, or null when empty. */
 function fieldValue(candidate: Candidate, field: (typeof MAP_FIELDS)[number]): string | null {
   switch (field) {
     case "full_name":
@@ -285,11 +294,13 @@ function fieldValue(candidate: Candidate, field: (typeof MAP_FIELDS)[number]): s
   }
 }
 
+/** The profile page for one candidate of the last run, with links to the previous and next one. */
 export function Profile() {
   const { candidateId } = useParams();
   const { run } = useRun();
   const [showJson, setShowJson] = useState(false);
 
+  /** The candidates of the last run (records that failed validation are left out). */
   const people = useMemo(() => (run?.result.records ?? []).filter(isCandidate), [run]);
   const index = people.findIndex((person) => person.candidate_id === candidateId);
   const candidate = index === -1 ? null : people[index];

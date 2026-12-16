@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+/** The page shown for an unknown URL. */
 export function NotFound() {
   return (
     <main className="wrap" style={{ paddingBlock: "96px", display: "flex", flexDirection: "column", gap: 24 }}>

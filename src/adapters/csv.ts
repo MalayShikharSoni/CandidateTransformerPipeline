@@ -3,6 +3,7 @@ import { access } from "node:fs/promises";
 import { parse } from "csv-parse";
 import type { RawFact } from "../schemas/raw-fact.js";
 
+/** Columns every recruiter CSV must have. If one is missing, the whole file is rejected. */
 const REQUIRED_COLUMNS = [
   "name",
   "email",
@@ -11,11 +12,17 @@ const REQUIRED_COLUMNS = [
   "title",
 ] as const;
 
+/** Optional columns that link a row to its other sources: a GitHub profile and a resume file. */
 type OptionalColumn = "github_username" | "resume_path";
 
+/** One parsed CSV line, keyed by column name. Any cell may be absent. */
 type CsvRow = Record<(typeof REQUIRED_COLUMNS)[number], string | undefined> &
   Partial<Record<OptionalColumn, string | undefined>>;
 
+/**
+ * What reading the CSV returns: the facts from every row, how many rows there were, or why the file
+ * can't be used.
+ */
 export interface CsvAdapterResult {
   facts: RawFact[];
   /** Data rows read (header excluded). */
@@ -28,15 +35,21 @@ export interface CsvAdapterResult {
   error?: string;
 }
 
+/** Lists the required columns that a parsed line (keyed by header) doesn't have. */
 function missingColumns(row: Record<string, unknown>): string[] {
   return REQUIRED_COLUMNS.filter((column) => !(column in row));
 }
 
+/** Trims a cell. An empty cell becomes undefined, so it produces no fact. */
 function nonEmpty(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed === "" ? undefined : trimmed;
 }
 
+/**
+ * Turns one CSV row into raw facts (name, email, phone, company, title, GitHub username, resume
+ * path), skipping empty cells.
+ */
 function rowToFacts(row: CsvRow, rowIndex: number): RawFact[] {
   const facts: RawFact[] = [];
 
@@ -120,6 +133,9 @@ function rowToFacts(row: CsvRow, rowIndex: number): RawFact[] {
   return facts;
 }
 
+/**
+ * Reads a recruiter CSV into raw facts, one row at a time. Rows are numbered from 0 in file order.
+ */
 export async function readCsvFacts(filePath: string): Promise<CsvAdapterResult> {
   try {
     await access(filePath);

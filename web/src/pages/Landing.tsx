@@ -4,6 +4,7 @@ import { DecryptLetters, useDecrypt, WaveText } from "../components/TextEffects"
 import { meter } from "../lib/candidate";
 import "./landing.css";
 
+/** The eight stages as the landing page describes them: number, name, one sentence. */
 const STAGES = [
   ["01", "Ingest", "Read the CSV, call GitHub, open each resume. A failed source becomes a warning, never a crash."],
   ["02", "Extract", "Map every source to the same shape: field, raw value, source, method."],
@@ -28,8 +29,10 @@ const EXAMPLE_FIELDS: Array<[string, string, string, number]> = [
   ["skills", "Go, Java, PostgreSQL, Kafka, Kubernetes", "resume · llm", 0.5],
 ];
 
+/** A real candidate id, shown as an example on the landing page. */
 const EXAMPLE_ID = "a6f29f9b1ef38e167503d7c187d1d63da38908cefef9690456f49820aff8a628";
 
+/** Draws a hex id as a barcode: each digit sets the width of one bar. */
 function Barcode({ hex }: { hex: string }) {
   const bars: Array<{ x: number; w: number }> = [];
   let x = 0;
@@ -52,9 +55,11 @@ function Barcode({ hex }: { hex: string }) {
   );
 }
 
+/** The landing page headline. Hovering over "one truth." scrambles it again. */
 function Headline() {
   const one = useDecrypt("one");
   const truth = useDecrypt("truth.");
+  /** Scrambles both words again. */
   const scramble = () => {
     one.start();
     truth.start();
@@ -92,6 +97,7 @@ function Headline() {
   );
 }
 
+/** A card describing one input source (CSV, GitHub, resume). */
 function SourceCard({
   index,
   kind,
@@ -132,6 +138,7 @@ function SourceCard({
   );
 }
 
+/** The landing page: what CanonVerge does, its sources, stages and output. */
 export function Landing() {
   return (
     <main>

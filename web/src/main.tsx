@@ -11,6 +11,7 @@ import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { RunProvider } from "./lib/runStore";
 
+/** The page element the app is rendered into. */
 const root = document.getElementById("root");
 if (root === null) throw new Error("missing #root");
 

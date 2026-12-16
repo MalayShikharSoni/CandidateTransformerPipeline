@@ -25,8 +25,10 @@ export const LIMITS = {
   extraRows: 500,
 } as const;
 
+/** File extensions accepted as resumes. */
 const RESUME_EXTENSIONS = new Set([".pdf", ".docx", ".txt", ".md"]);
 
+/** What a run needs from outside: fetch, caches and where temp files go. Tests replace them. */
 export interface RunDeps {
   fetch?: FetchFn;
   githubCache?: ResponseCache;
@@ -35,6 +37,7 @@ export interface RunDeps {
   tmpRoot?: string;
 }
 
+/** The options a run request may send, as JSON next to the files, checked with Zod. */
 const RunOptions = z.object({
   llm: z.boolean().default(false),
   asOf: z
@@ -68,6 +71,7 @@ const RunOptions = z.object({
     .optional(),
 });
 
+/** A checked run request: the CSV (optional), the resume files and the options. */
 export interface RunInput {
   /** Optional when the roster adds at least one person. */
   csv?: File;
@@ -75,6 +79,7 @@ export interface RunInput {
   options: z.infer<typeof RunOptions>;
 }
 
+/** What a finished run sends back. */
 export interface RunResult {
   records: OutputRecord[];
   stats: PipelineStats;
@@ -114,8 +119,10 @@ export type RunEvent =
   | { event: "result"; data: RunResult }
   | { event: "error"; data: { error: string } };
 
+/** A parsed multipart form: each field is text, a file, or a list of them. */
 type FormBody = Record<string, string | File | Array<string | File>>;
 
+/** The files in a form field, ignoring any text values. */
 function files(value: FormBody[string] | undefined): File[] {
   const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
   return list.filter((item): item is File => typeof item !== "string");
@@ -126,6 +133,10 @@ export function safeName(name: string): string {
   return basename(name.replace(/\\/g, "/")).replace(/[^A-Za-z0-9._-]/g, "_").toLowerCase();
 }
 
+/**
+ * Checks a run request's form: file sizes and types, counts, and the options JSON. Returns a
+ * readable error when something is wrong.
+ */
 export function parseRunInput(body: FormBody): { ok: true; input: RunInput } | { ok: false; error: string } {
   const [csv] = files(body.csv);
   if (csv !== undefined && csv.size > LIMITS.csvBytes) {
@@ -178,6 +189,10 @@ export function parseRunInput(body: FormBody): { ok: true; input: RunInput } | {
   return { ok: true, input: { csv, resumes, options: options.data } };
 }
 
+/**
+ * Runs one web request: saves the uploads to a temp folder, runs the pipeline, streams its events
+ * through `send`, and cleans up.
+ */
 export async function executeRun(
   input: RunInput,
   deps: RunDeps,
@@ -196,6 +211,10 @@ export async function executeRun(
   const scrub = (text: string) => text.split(dir).join("upload");
   // Pipeline events arrive synchronously; keep the writes in order.
   let queue = Promise.resolve();
+  /**
+   * Sends events one after another, in order, even when they are produced faster than they are
+   * sent.
+   */
   const enqueue = (event: RunEvent) => {
     queue = queue.then(() => send(event));
   };

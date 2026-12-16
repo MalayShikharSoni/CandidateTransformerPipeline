@@ -8,9 +8,14 @@ export interface SseMessage {
   data: string;
 }
 
+/**
+ * Reads a server-sent-event stream in chunks of any size and calls onMessage for each complete
+ * event.
+ */
 export function createSseParser(onMessage: (message: SseMessage) => void) {
   let buffer = "";
 
+  /** Turns one event's lines into a message: its event name and its data lines joined. */
   const flush = (block: string) => {
     let event = "message";
     const data: string[] = [];

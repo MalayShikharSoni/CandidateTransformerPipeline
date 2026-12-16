@@ -6,16 +6,23 @@
  */
 
 export const PORTRAIT_COLS = 78;
+/** Height of the ASCII portrait, in characters. */
 export const PORTRAIT_ROWS = 50;
 
+/** Characters from lightest to darkest, used to shade the portrait. */
 const RAMP = " .:-=+*#%@";
 
+/**
+ * A repeatable pseudo-random number in [0, 1] for a cell and frame, so the flicker is the same
+ * every time.
+ */
 function hash(x: number, y: number, t: number): number {
   let n = (x * 374761393 + y * 668265263 + t * 1442695041) | 0;
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 }
 
+/** Draws one frame of the animated ASCII portrait as text, one line per row. */
 export function portrait(tick: number): string {
   const W = PORTRAIT_COLS;
   const H = PORTRAIT_ROWS;

@@ -19,6 +19,9 @@ const ANSWER: ResumeExtraction = {
   education: [],
 };
 
+/**
+ * An extractor that always gives `answer` (or fails with it) and records every text it was sent.
+ */
 function fakeExtractor(answer: ResumeExtraction | { fail: string }) {
   const calls: string[] = [];
   const extractor: ResumeExtractor = {
@@ -33,6 +36,7 @@ function fakeExtractor(answer: ResumeExtraction | { fail: string }) {
   return { extractor, calls };
 }
 
+/** Writes a file with `content` in a new temp folder and returns its path. */
 function tempFile(name: string, content: string): string {
   const path = join(mkdtempSync(join(tmpdir(), "resume-")), name);
   writeFileSync(path, content, "utf8");

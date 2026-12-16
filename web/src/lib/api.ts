@@ -1,6 +1,7 @@
 import { createSseParser } from "./sse";
 import type { Health, RunEvent } from "./types";
 
+/** What the Workbench sends to start a run. */
 export interface RunRequest {
   /** Optional when extraRows adds at least one person. */
   csv?: File;
@@ -19,6 +20,7 @@ export interface RunRequest {
   accessCode?: string;
 }
 
+/** Asks the API which features are available (LLM, GitHub token...). */
 export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
   const response = await fetch("/api/health", { signal });
   if (!response.ok) throw new Error(`health check failed (HTTP ${response.status})`);

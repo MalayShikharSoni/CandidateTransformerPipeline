@@ -12,6 +12,10 @@ import { createClaudeExtractor, type ResumeExtractor } from "./resume-llm.js";
 
 export type LlmProvider = "anthropic" | "groq";
 
+/**
+ * The LLM picked from the environment: which provider, its name for people, and the extractor that
+ * calls it.
+ */
 export interface ProviderChoice {
   provider: LlmProvider;
   /** For people: "Claude" or "Groq". */
@@ -19,8 +23,10 @@ export interface ProviderChoice {
   extractor: ResumeExtractor;
 }
 
+/** Environment variables, as process.env holds them. Tests pass their own. */
 type Env = Record<string, string | undefined>;
 
+/** true when an environment variable is set to something other than blanks. */
 const has = (value: string | undefined) => (value ?? "").trim() !== "";
 
 /** Throws on an unknown LLM_PROVIDER; returns undefined when no key is set. */

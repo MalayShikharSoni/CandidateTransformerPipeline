@@ -28,6 +28,7 @@ export interface ResumeAdapterResult {
   droppedValues: number;
 }
 
+/** Options for reading one resume. */
 export interface ReadResumeFactsOptions {
   /** The CSV row this resume was named in. */
   rowIndex: number;
@@ -37,8 +38,13 @@ export interface ReadResumeFactsOptions {
   cache?: LlmCache;
 }
 
+/** Resume file types that can be read. */
 const SUPPORTED = [".pdf", ".docx", ".txt", ".md"];
 
+/**
+ * Extracts the plain text of a PDF, DOCX, TXT or MD file. Returns an error message instead of
+ * throwing.
+ */
 export async function readResumeText(
   path: string,
 ): Promise<{ text: string } | { error: string }> {
@@ -70,12 +76,21 @@ export async function readResumeText(
   return { text };
 }
 
+/** Finds email addresses. */
 const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+/** Finds a LinkedIn profile URL and captures its id. */
 const LINKEDIN = /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([a-z0-9_-]+)/i;
+/** Finds a GitHub profile URL and captures the username. */
 const GITHUB = /(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/i;
+/** Finds any web link (http, https or www). */
 const URL = /\b(?:https?:\/\/|www\.)[^\s<>()[\]"']+/gi;
+/** What a phone number may look like: digits, spaces, + ( ) . and -. */
 const PHONE_SHAPE = /^\+?[\d\s().-]+$/;
 
+/**
+ * Removes punctuation that ends a sentence rather than the URL, e.g. the final "." in "see
+ * example.com."
+ */
 function stripTrailingPunctuation(url: string): string {
   return url.replace(/[.,;:!?]+$/, "");
 }
@@ -83,6 +98,7 @@ function stripTrailingPunctuation(url: string): string {
 /** Facts for values with a fixed format. Deterministic; nothing leaves the machine. */
 export function regexFacts(text: string, rowIndex: number): RawFact[] {
   const facts: RawFact[] = [];
+  /** Adds one fact found by regex. */
   const add = (field: string, rawValue: string, method: string) => {
     facts.push({
       field,
@@ -141,6 +157,10 @@ export function regexFacts(text: string, rowIndex: number): RawFact[] {
   return facts;
 }
 
+/**
+ * Reads one resume: regex facts always, LLM facts too when an extractor is given. Problems become
+ * warnings.
+ */
 export async function readResumeFacts(
   path: string,
   options: ReadResumeFactsOptions,

@@ -17,6 +17,7 @@ const csv = (field: string, rawValue: string): RawFact => ({
   sourceMethod: `csv_column:${field}`,
   rowIndex: 0,
 });
+/** A GitHub fact for row 0. */
 const github = (field: string, rawValue: string): RawFact => ({
   field,
   rawValue,
@@ -25,6 +26,7 @@ const github = (field: string, rawValue: string): RawFact => ({
   rowIndex: 0,
   rowLinked: true,
 });
+/** A fact the LLM read from row 0's resume. */
 const llm = (field: string, rawValue: unknown): RawFact => ({
   field,
   rawValue,
@@ -33,6 +35,7 @@ const llm = (field: string, rawValue: unknown): RawFact => ({
   rowIndex: 0,
   rowLinked: true,
 });
+/** A fact the regex read from row 0's resume. */
 const regex = (field: string, rawValue: string): RawFact => ({
   field,
   rawValue,
@@ -42,6 +45,10 @@ const regex = (field: string, rawValue: string): RawFact => ({
   rowLinked: true,
 });
 
+/**
+ * Normalizes and merges the facts, expecting one candidate, and returns it with its field
+ * confidences.
+ */
 function resolve(facts: RawFact[]) {
   const groups = groupFactsByCandidate(normalizeFacts(facts));
   expect(groups).toHaveLength(1);

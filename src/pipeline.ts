@@ -62,6 +62,7 @@ export interface PipelineOptions {
   includeFieldConfidence?: boolean;
 }
 
+/** The eight stages, in the order they run. */
 export const STAGES = [
   "ingest",
   "extract",
@@ -72,13 +73,22 @@ export const STAGES = [
   "validate",
   "emit",
 ] as const;
+/** The name of one stage. */
 export type StageName = (typeof STAGES)[number];
 
+/**
+ * Progress reported while a run works: a stage starting or ending, a source read, or a warning. The
+ * web app streams these.
+ */
 export type PipelineEvent =
   | { type: "stage"; stage: StageName; status: "start" | "done" }
   | { type: "source"; source: "github" | "resume"; subject: string; ok: boolean }
   | { type: "warning"; warning: SourceWarning };
 
+/**
+ * Per-field confidence for one candidate, returned alongside the output for the web app's profile
+ * page.
+ */
 export interface CandidateDetail {
   candidate_id: string;
   fieldConfidence: FieldConfidence;
@@ -87,6 +97,7 @@ export interface CandidateDetail {
 /** One output record: the projected candidate, or why it could not be produced. */
 export type OutputRecord = Record<string, unknown> | { error: string };
 
+/** Counts for the end-of-run summary. */
 export interface PipelineStats {
   csvRows: number;
   githubUsernames: number;
@@ -105,6 +116,7 @@ export interface PipelineStats {
   candidateErrors: number;
 }
 
+/** What a run returns: the records with their warnings and stats, or why it couldn't run. */
 export type PipelineResult =
   | {
       ok: true;
@@ -116,6 +128,7 @@ export type PipelineResult =
     }
   | { ok: false; error: string };
 
+/** One GitHub username to look up, and the row it belongs to. */
 interface FetchJob {
   rowIndex: number;
   username: string;
@@ -123,10 +136,12 @@ interface FetchJob {
   linkedFromRow: boolean;
 }
 
+/** How many GitHub lookups run at once. */
 const DEFAULT_CONCURRENCY = 10;
 /** LLM calls are slower and pricier; keep fewer in flight. */
 const RESUME_CONCURRENCY = 4;
 
+/** Groups the row facts by row index, so each row's facts can be looked at together. */
 function bucketCsvFactsByRow(facts: RawFact[]): Map<number, RawFact[]> {
   const buckets = new Map<number, RawFact[]>();
 
@@ -142,6 +157,7 @@ function bucketCsvFactsByRow(facts: RawFact[]): Map<number, RawFact[]> {
   return buckets;
 }
 
+/** The GitHub username a row names, or undefined. */
 function githubUsernameFromRow(rowFacts: RawFact[]): string | undefined {
   for (const fact of rowFacts) {
     if (fact.field !== "links.github_username" || typeof fact.rawValue !== "string") {
@@ -156,6 +172,7 @@ function githubUsernameFromRow(rowFacts: RawFact[]): string | undefined {
   return undefined;
 }
 
+/** The resume file a row names, or undefined. */
 function resumePathFromRow(rowFacts: RawFact[]): string | undefined {
   for (const fact of rowFacts) {
     if (fact.field === "resume_path" && typeof fact.rawValue === "string") {
@@ -168,6 +185,7 @@ function resumePathFromRow(rowFacts: RawFact[]): string | undefined {
   return undefined;
 }
 
+/** What reading every row's resume returns: the facts, warnings, and file, LLM and drop counts. */
 interface ResumeReadResult {
   facts: RawFact[];
   warnings: SourceWarning[];
@@ -183,6 +201,7 @@ async function readResumesForRows(
   options: PipelineOptions,
 ): Promise<ResumeReadResult> {
   const csvDir = options.csvPath === undefined ? process.cwd() : dirname(options.csvPath);
+  /** A resume path from the CSV is read relative to the CSV's folder, unless it is absolute. */
   const resolveDefault = (shownAs: string) =>
     isAbsolute(shownAs) ? shownAs : resolvePath(csvDir, shownAs);
   const resolveFile = options.resolveResumePath ?? resolveDefault;
@@ -241,10 +260,15 @@ async function readResumesForRows(
   };
 }
 
+/** This month as YYYY-MM, used to count years of experience for a current job. */
 function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+/**
+ * One GitHub lookup per row that names a username. With --github, every row gets that username
+ * instead.
+ */
 function buildFetchJobs(
   rowBuckets: Map<number, RawFact[]>,
   globalGithubUser?: string,
@@ -263,6 +287,7 @@ function buildFetchJobs(
   return jobs;
 }
 
+/** What the GitHub lookups return, combined over all usernames. */
 interface GitHubFetchResult {
   facts: RawFact[];
   warnings: SourceWarning[];
@@ -271,6 +296,10 @@ interface GitHubFetchResult {
   rateLimitRemaining: number | null;
 }
 
+/**
+ * Looks up every username once, a few at a time, sharing one rate-limit budget, and gives each row
+ * its facts.
+ */
 async function fetchGitHubFactsForJobs(
   jobs: FetchJob[],
   options: PipelineOptions,
@@ -323,6 +352,7 @@ async function fetchGitHubFactsForJobs(
   };
 }
 
+/** A lookup for each row that has no GitHub username but whose resume links a GitHub profile. */
 function fetchJobsFromResumeLinks(
   rowBuckets: Map<number, RawFact[]>,
   resumeFacts: RawFact[],
@@ -347,6 +377,7 @@ function fetchJobsFromResumeLinks(
   return jobs;
 }
 
+/** Adds two sets of GitHub results together; the later one's rate-limit figure wins. */
 function combineGitHub(a: GitHubFetchResult, b: GitHubFetchResult): GitHubFetchResult {
   return {
     facts: [...a.facts, ...b.facts],
@@ -357,8 +388,13 @@ function combineGitHub(a: GitHubFetchResult, b: GitHubFetchResult): GitHubFetchR
   };
 }
 
+/**
+ * Runs the whole pipeline (ingest, extract, normalize, merge, confidence, project, validate, emit)
+ * and reports progress through onEvent.
+ */
 export async function runPipeline(options: PipelineOptions): Promise<PipelineResult> {
   const emit = options.onEvent ?? (() => undefined);
+  /** Runs one stage's work between its start and done events. */
   const stage = <T>(name: StageName, work: () => T): T => {
     emit({ type: "stage", stage: name, status: "start" });
     const result = work();

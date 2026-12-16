@@ -3,6 +3,7 @@
 
 const ISO_ALPHA2 = /^[A-Z]{2}$/;
 
+/** Country names and common abbreviations, mapped to ISO 3166 two-letter codes. */
 const COUNTRY_ALIASES: Record<string, string> = {
   india: "IN",
   ind: "IN",
@@ -37,6 +38,10 @@ const COUNTRY_ALIASES: Record<string, string> = {
   sg: "SG",
 };
 
+/**
+ * Turns a country written any common way ("India", "ind", "IN") into its two-letter code, or null
+ * if unknown.
+ */
 export function normalizeCountry(rawValue: unknown): string | null {
   if (typeof rawValue !== "string") {
     return null;
